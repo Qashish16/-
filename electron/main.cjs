@@ -12,6 +12,7 @@ const TWEAKS = Object.fromEntries(tweaksData.tweaks.map(t => [t.id, t]));
 // Only these per-user registry tweaks have exact, per-machine snapshots and restores.
 const SAFE_REGISTRY_TWEAKS = require('./tweak-snapshot-spec.cjs');
 const snapshotPath = (id) => path.join(app.getPath('userData'), 'tweak-snapshots', id + '.json');
+const activeTweaks = new Set();
 async function captureTweakSnapshot(id) {
   const spec = SAFE_REGISTRY_TWEAKS[id];
   if (!spec) return { ok: false, output: 'Твик не прошёл аудит точного отката.' };
@@ -39,7 +40,7 @@ ConvertTo-Json -InputObject @($items) -Compress -Depth 6`;
 async function restoreTweakSnapshot(id, snapshot) {
   const expected = SAFE_REGISTRY_TWEAKS[id];
   if (!expected || !Array.isArray(snapshot) || snapshot.length !== expected.length) return { ok: false, output: 'Снимок отката повреждён или не соответствует твикy.' };
-  const valid = snapshot.every((item, index) => item && item.path === expected[index].path && item.name === expected[index].name && typeof item.exists === 'boolean' && typeof item.keyExists === 'boolean' && (item.exists ? item.kind === expected[index].type : item.kind === null));
+  const valid = snapshot.every((item, index) => item && item.path === expected[index].path && item.name === expected[index].name && typeof item.exists === 'boolean' && typeof item.keyExists === 'boolean' && (item.exists ? item.kind === expected[index].type && (item.kind === 'DWord' ? Number.isInteger(item.value) : typeof item.value === 'string') : item.kind === null && item.value === null));
   if (!valid) return { ok: false, output: 'Снимок содержит недопустимые параметры. Восстановление заблокировано.' };
   const encoded = Buffer.from(JSON.stringify(snapshot), 'utf8').toString('base64');
   const ps = `$items = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
@@ -133,34 +134,50 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
   const t = TWEAKS[id];
   if (!t) return { ok: false, output: 'Неизвестный твик.' };
   if (!SAFE_REGISTRY_TWEAKS[id]) return { ok: false, output: 'Твик заблокирован: точный откат исходного состояния ещё не реализован и не прошёл аудит.' };
-  const file = snapshotPath(id);
-  if (fs.existsSync(file)) return { ok: false, output: 'Для этого твика уже существует снимок. Сначала выполните откат.' };
-  const captured = await captureTweakSnapshot(id);
-  if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot: captured.snapshot }, null, 2), { flag: 'wx' });
-  fs.renameSync(tmp, file);
-  const applied = await runPS(t.apply);
-  if (!applied.ok) {
-    const restored = await restoreTweakSnapshot(id, captured.snapshot);
-    if (restored.ok) fs.unlinkSync(file);
-    return { ok: false, output: 'Твик не применён. ' + applied.output + (restored.ok ? ' Исходные значения восстановлены.' : ' ВНИМАНИЕ: автоматическое восстановление не удалось; снимок сохранён: ' + restored.output) };
+  if (activeTweaks.has(id)) return { ok: false, output: 'Операция с этим твиком уже выполняется.' };
+  activeTweaks.add(id);
+  try {
+    const file = snapshotPath(id);
+    if (fs.existsSync(file)) return { ok: false, output: 'Для этого твика уже существует снимок. Сначала выполните откат.' };
+    const captured = await captureTweakSnapshot(id);
+    if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot: captured.snapshot }, null, 2), { flag: 'wx' });
+    fs.renameSync(tmp, file);
+    const applied = await runPS(t.apply);
+    if (!applied.ok) {
+      const restored = await restoreTweakSnapshot(id, captured.snapshot);
+      if (restored.ok) fs.unlinkSync(file);
+      return { ok: false, output: 'Твик не применён. ' + applied.output + (restored.ok ? ' Исходные значения восстановлены.' : ' ВНИМАНИЕ: автоматическое восстановление не удалось; снимок сохранён: ' + restored.output) };
+    }
+    return { ok: true, output: applied.output + ' Снимок точного отката сохранён.' };
+  } catch (error) {
+    return { ok: false, output: 'Ошибка безопасного применения: ' + error.message };
+  } finally {
+    activeTweaks.delete(id);
   }
-  return { ok: true, output: applied.output + ' Снимок точного отката сохранён.' };
 });
 
 ipcMain.handle('tweak:revert', async (_e, id) => {
   if (!SAFE_REGISTRY_TWEAKS[id]) return { ok: false, output: 'Откат этого твика недоступен: он не прошёл аудит точного восстановления.' };
-  const file = snapshotPath(id);
-  if (!fs.existsSync(file)) return { ok: false, output: 'Снимок исходных настроек не найден. Откат не выполнялся.' };
-  let saved;
-  try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
-  catch { return { ok: false, output: 'Файл снимка повреждён. Он сохранён для ручной диагностики.' }; }
-  if (saved.version !== 1 || saved.id !== id || !Array.isArray(saved.snapshot)) return { ok: false, output: 'Формат снимка не распознан. Файл сохранён.' };
-  const r = await restoreTweakSnapshot(id, saved.snapshot);
-  if (r.ok) fs.unlinkSync(file);
-  return r;
+  if (activeTweaks.has(id)) return { ok: false, output: 'Операция с этим твиком уже выполняется.' };
+  activeTweaks.add(id);
+  try {
+    const file = snapshotPath(id);
+    if (!fs.existsSync(file)) return { ok: false, output: 'Снимок исходных настроек не найден. Откат не выполнялся.' };
+    let saved;
+    try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch { return { ok: false, output: 'Файл снимка повреждён. Он сохранён для ручной диагностики.' }; }
+    if (saved.version !== 1 || saved.id !== id || !Array.isArray(saved.snapshot)) return { ok: false, output: 'Формат снимка не распознан. Файл сохранён.' };
+    const r = await restoreTweakSnapshot(id, saved.snapshot);
+    if (r.ok) fs.unlinkSync(file);
+    return r;
+  } catch (error) {
+    return { ok: false, output: 'Ошибка безопасного отката: ' + error.message };
+  } finally {
+    activeTweaks.delete(id);
+  }
 });
 
 ipcMain.handle('tweak:states', async () => {
