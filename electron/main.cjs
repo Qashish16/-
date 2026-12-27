@@ -10,6 +10,83 @@ const os = require('os');
 
 const tweaksData = require('../shared/tweaks.json');
 const TWEAKS = Object.fromEntries(tweaksData.tweaks.map(t => [t.id, t]));
+// Only these per-user registry tweaks have exact, per-machine snapshots and restores.
+const SAFE_REGISTRY_TWEAKS = Object.freeze({
+  'game-mode-on': [
+    { path: 'HKCU:\\Software\\Microsoft\\GameBar', name: 'AllowAutoGameMode', type: 'DWord' },
+    { path: 'HKCU:\\Software\\Microsoft\\GameBar', name: 'AutoGameModeEnabled', type: 'DWord' },
+  ],
+  'gamebar-ui-off': [
+    { path: 'HKCU:\\Software\\Microsoft\\GameBar', name: 'UseNexusForGameBarEnabled', type: 'DWord' },
+    { path: 'HKCU:\\Software\\Microsoft\\GameBar', name: 'ShowGameBar', type: 'DWord' },
+  ],
+  'mouse-accel-off': [
+    { path: 'HKCU:\\Control Panel\\Mouse', name: 'MouseSpeed', type: 'String' },
+    { path: 'HKCU:\\Control Panel\\Mouse', name: 'MouseThreshold1', type: 'String' },
+    { path: 'HKCU:\\Control Panel\\Mouse', name: 'MouseThreshold2', type: 'String' },
+  ],
+  'startup-delay-0': [
+    { path: 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize', name: 'StartupDelayInMSec', type: 'DWord' },
+  ],
+  'visual-effects-performance': [
+    { path: 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects', name: 'VisualFXSetting', type: 'DWord' },
+    { path: 'HKCU:\\Control Panel\\Desktop', name: 'MenuShowDelay', type: 'String' },
+  ],
+  'transparency-off': [
+    { path: 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', name: 'EnableTransparency', type: 'DWord' },
+  ],
+  'input-latency-reg': [
+    { path: 'HKCU:\\Control Panel\\Keyboard', name: 'KeyboardDelay', type: 'String' },
+    { path: 'HKCU:\\Control Panel\\Keyboard', name: 'KeyboardSpeed', type: 'String' },
+  ],
+});
+const snapshotPath = (id) => path.join(app.getPath('userData'), 'tweak-snapshots', id + '.json');
+function psQuote(value) { return "'" + String(value).replace(/'/g, "''") + "'"; }
+async function captureTweakSnapshot(id) {
+  const spec = SAFE_REGISTRY_TWEAKS[id];
+  if (!spec) return { ok: false, output: 'Твик не прошёл аудит точного отката.' };
+  const encoded = Buffer.from(JSON.stringify(spec), 'utf8').toString('base64');
+  const ps = `$spec = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
+$items = @()
+foreach ($x in $spec) {
+  $key = Get-Item -LiteralPath $x.path -ErrorAction SilentlyContinue
+  $exists = $false; $value = $null; $kind = $null
+  if ($key) {
+    try {
+      $kind = $key.GetValueKind([string]$x.name).ToString()
+      $value = $key.GetValue([string]$x.name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      $exists = $true
+    } catch {}
+  }
+  $items += [pscustomobject]@{ path=[string]$x.path; name=[string]$x.name; keyExists=[bool]($null -ne $key); exists=$exists; kind=$kind; value=$value }
+}
+ConvertTo-Json -InputObject @($items) -Compress -Depth 6`;
+  const r = await runPS(ps, 15000);
+  if (!r.ok) return r;
+  try { return { ok: true, snapshot: JSON.parse(r.output) }; }
+  catch { return { ok: false, output: 'Не удалось разобрать снимок исходных значений: ' + r.output }; }
+}
+async function restoreTweakSnapshot(id, snapshot) {
+  if (!SAFE_REGISTRY_TWEAKS[id] || !Array.isArray(snapshot)) return { ok: false, output: 'Снимок отката повреждён или не соответствует твикy.' };
+  const encoded = Buffer.from(JSON.stringify(snapshot), 'utf8').toString('base64');
+  const ps = `$items = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
+foreach ($x in $items) {
+  if ($x.exists) {
+    New-Item -Path $x.path -Force | Out-Null
+    New-ItemProperty -LiteralPath $x.path -Name $x.name -Value $x.value -PropertyType $x.kind -Force -ErrorAction Stop | Out-Null
+  } else {
+    Remove-ItemProperty -LiteralPath $x.path -Name $x.name -ErrorAction SilentlyContinue
+  }
+}
+$items | Where-Object { -not $_.keyExists } | Select-Object -ExpandProperty path -Unique | ForEach-Object {
+  $k = Get-Item -LiteralPath $_ -ErrorAction SilentlyContinue
+  if ($k -and @($k.GetValueNames()).Count -eq 0 -and @(Get-ChildItem -LiteralPath $_ -ErrorAction SilentlyContinue).Count -eq 0) {
+    Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue
+  }
+}
+Write-Output 'Исходные значения реестра восстановлены'`;
+  return runPS(ps, 20000);
+}
 
 let win = null;
 let gameTimer = null;
@@ -32,8 +109,8 @@ function runPS(command, timeoutMs = 45000) {
       { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout, stderr) => {
         const out = ((stdout || '') + (stderr && err ? '\n' + stderr : '')).trim();
-        if (err && !stdout) resolve({ ok: false, output: (stderr || err.message || '').trim() });
-        else resolve({ ok: !err || !!stdout, output: out.slice(-4000) });
+        if (err) resolve({ ok: false, output: (out || err.message || '').trim() });
+        else resolve({ ok: true, output: out.slice(-4000) });
       });
   });
 }
@@ -73,36 +150,41 @@ ipcMain.on('win:close', () => win && win.close());
 
 ipcMain.handle('tweak:apply', async (_e, id) => {
   const t = TWEAKS[id];
-  if (!t) return { ok: false, output: 'Unknown tweak: ' + id };
-  if (id === 'standby-auto-clean') return { ok: false, output: 'Автоочистка Standby отключена: периодическая очистка памяти не является FPS-твиком и может вызывать статтеры.' };
-  const r = await runPS(t.apply);
-  return r;
+  if (!t) return { ok: false, output: 'Неизвестный твик.' };
+  if (!SAFE_REGISTRY_TWEAKS[id]) return { ok: false, output: 'Твик заблокирован: точный откат исходного состояния ещё не реализован и не прошёл аудит.' };
+  const file = snapshotPath(id);
+  if (fs.existsSync(file)) return { ok: false, output: 'Для этого твика уже существует снимок. Сначала выполните откат.' };
+  const captured = await captureTweakSnapshot(id);
+  if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot: captured.snapshot }, null, 2), { flag: 'wx' });
+  fs.renameSync(tmp, file);
+  const applied = await runPS(t.apply);
+  if (!applied.ok) {
+    const restored = await restoreTweakSnapshot(id, captured.snapshot);
+    if (restored.ok) fs.unlinkSync(file);
+    return { ok: false, output: 'Твик не применён. ' + applied.output + (restored.ok ? ' Исходные значения восстановлены.' : ' ВНИМАНИЕ: автоматическое восстановление не удалось; снимок сохранён: ' + restored.output) };
+  }
+  return { ok: true, output: applied.output + ' Снимок точного отката сохранён.' };
 });
 
 ipcMain.handle('tweak:revert', async (_e, id) => {
-  const t = TWEAKS[id];
-  if (!t) return { ok: false, output: 'Unknown tweak: ' + id };
-  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = false; saveConfig(c); return { ok: true, output: 'Автоочистка Standby выключена' }; }
-  const r = await runPS(t.revert);
+  if (!SAFE_REGISTRY_TWEAKS[id]) return { ok: false, output: 'Откат этого твика недоступен: он не прошёл аудит точного восстановления.' };
+  const file = snapshotPath(id);
+  if (!fs.existsSync(file)) return { ok: false, output: 'Снимок исходных настроек не найден. Откат не выполнялся.' };
+  let saved;
+  try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch { return { ok: false, output: 'Файл снимка повреждён. Он сохранён для ручной диагностики.' }; }
+  if (saved.version !== 1 || saved.id !== id || !Array.isArray(saved.snapshot)) return { ok: false, output: 'Формат снимка не распознан. Файл сохранён.' };
+  const r = await restoreTweakSnapshot(id, saved.snapshot);
+  if (r.ok) fs.unlinkSync(file);
   return r;
 });
 
 ipcMain.handle('tweak:states', async () => {
   const states = {};
-  // Run checks in small parallel batches to keep UI snappy.
-  const list = tweaksData.tweaks.filter(t => t.check && t.expectOn !== undefined);
-  const BATCH = 6;
-  for (let i = 0; i < list.length; i += BATCH) {
-    const batch = list.slice(i, i + BATCH);
-    await Promise.all(batch.map(async (t) => {
-      if (t.id === 'standby-auto-clean') { states[t.id] = !!loadConfig().standbyAutoClean; return; }
-      const r = await runPS(t.check, 12000);
-      const out = (r.output || '').trim();
-      states[t.id] = t.expectOn === '1' || t.expectOn === '0' || /^\d+$/.test(t.expectOn)
-        ? out.split(/\s+/).pop() === t.expectOn
-        : out.toLowerCase().includes(String(t.expectOn).toLowerCase());
-    }));
-  }
+  for (const id of Object.keys(SAFE_REGISTRY_TWEAKS)) states[id] = fs.existsSync(snapshotPath(id));
   return states;
 });
 
@@ -192,18 +274,10 @@ $names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s
   catch { return []; }
 });
 
-ipcMain.handle('services:set', async (_e, name, mode) => {
-  // Strict allowlist: renderer input must never become an arbitrary service command.
-  const allowed = new Set(['SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc']);
-  if (!allowed.has(String(name)) || !['disabled','auto','demand'].includes(String(mode))) {
-    return { ok: false, output: 'Недопустимая служба или режим запуска.' };
-  }
-  const safe = String(name);
-  const ps = mode === 'disabled'
-    ? `sc.exe config ${safe} start= disabled; net stop ${safe} /y; Write-Output '${safe} disabled'`
-    : `sc.exe config ${safe} start= ${mode}; net start ${safe}; Write-Output '${safe} start=${mode}'`;
-  return runPS(ps, 30000);
-});
+ipcMain.handle('services:set', async () => ({
+  ok: false,
+  output: 'Изменение служб временно заблокировано: точное сохранение и восстановление типа запуска и состояния каждой службы ещё не реализовано. Сетевые службы и службы удалённого доступа программа не меняет.'
+}));
 
 // ---------- Game detection & priority ----------
 const KNOWN_GAMES = ['cs2.exe','csgo.exe','valorant.exe','fortniteclient-win64-shipping.exe','apex_legends.exe','r5apex.exe','rocketleague.exe','dota2.exe','leagueoflegends.exe','gta5.exe','redm.exe','fivem.exe','cyberpunk2077.exe','witcher3.exe','baldursgate3.exe','eldenring.exe','callofduty.exe','mw2.exe','warzone.exe','overwatch.exe','ow2.exe','pubg.exe','tslgame.exe','deadbydaylight-win64-shipping.exe','rustclient.exe','arma3.exe','dayz.exe','steam.exe'];
@@ -262,14 +336,14 @@ function startWatchers() {
           for (const g of games) {
             const ps = `$p=Get-Process -Id ${g.pid} -ErrorAction SilentlyContinue; if($p -and $p.PriorityClass -ne 'AboveNormal'){ $p.PriorityClass='AboveNormal'; Write-Output 'boosted' }`;
             const r = await runPS(ps, 10000);
-            if (r.output.includes('boosted') && win) win.webContents.send('log', `[Игра] ${g.name} — приоритет повышен до High`);
+            if (r.output.includes('boosted') && win) win.webContents.send('log', `[Игра] ${g.name} — приоритет повышен до AboveNormal`);
           }
         }
       } catch {}
     }, 3000);
   }
 
-  // Standby-list auto-cleaning was removed because it can increase stutter.
+  // Standby-list auto-cleaning is intentionally not available.
 }
 
 app.whenReady().then(createWindow);
