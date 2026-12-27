@@ -60,7 +60,7 @@ try {
   }
 
   $key = Get-Item -LiteralPath $existingPath
-  if ($key.GetValue('DwordValue') -ne 42 -or $key.GetValueKind('DwordValue').ToString() -ne 'DWord') { throw 'DWORD original value/type was not restored' }
+  if ($key.GetValue('DwordValue') -ne 42 -or $key.GetValueKind('DwordValue').ToString() -ne 'DWord') { throw ('DWORD original value/type was not restored; actual value=' + [string]$key.GetValue('DwordValue') + '; actual type=' + $key.GetValueKind('DwordValue').ToString()) }
   if ($key.GetValue('StringValue') -ne 'original' -or $key.GetValueKind('StringValue').ToString() -ne 'String') { throw 'String original value/type was not restored' }
   if ($key.GetValueNames() -contains 'WasMissing') { throw 'Previously absent value was not removed' }
   if ($key.GetValue('UnrelatedValue') -ne 'keep') { throw 'Unrelated value was unexpectedly changed' }
