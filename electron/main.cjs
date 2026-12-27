@@ -74,7 +74,7 @@ ipcMain.on('win:close', () => win && win.close());
 ipcMain.handle('tweak:apply', async (_e, id) => {
   const t = TWEAKS[id];
   if (!t) return { ok: false, output: 'Unknown tweak: ' + id };
-  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = true; saveConfig(c); startWatchers(); return { ok: true, output: 'Standby auto-clean enabled (scheduler)' }; }
+  if (id === 'standby-auto-clean') return { ok: false, output: 'Автоочистка Standby отключена: периодическая очистка памяти не является FPS-твиком и может вызывать статтеры.' };
   const r = await runPS(t.apply);
   return r;
 });
@@ -82,7 +82,7 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
 ipcMain.handle('tweak:revert', async (_e, id) => {
   const t = TWEAKS[id];
   if (!t) return { ok: false, output: 'Unknown tweak: ' + id };
-  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = false; saveConfig(c); return { ok: true, output: 'Standby auto-clean disabled' }; }
+  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = false; saveConfig(c); return { ok: true, output: 'Автоочистка Standby выключена' }; }
   const r = await runPS(t.revert);
   return r;
 });
@@ -169,29 +169,16 @@ Write-Output $dir`;
 });
 
 // ---------- Cleaning ----------
-ipcMain.handle('clean:ram', async () => {
-  const ps = `
-Add-Type -TypeDefinition @"
-using System; using System.Runtime.InteropServices;
-public class Mem {
-  [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int c, IntPtr p, int l);
-  public static void PurgeStandby(){ IntPtr p = Marshal.AllocHGlobal(8); Marshal.WriteInt64(p, 3); NtSetSystemInformation(80, p, 8); Marshal.FreeHGlobal(p); }
-}
-"@
-try { [Mem]::PurgeStandby() } catch {}
-Get-Process | Where-Object { $_.WorkingSet64 -gt 50MB } | ForEach-Object { try { $_.MinWorkingSet = 1MB } catch {} }
-[GC]::Collect(); Write-Output 'Standby list purged, working sets trimmed'`;
-  return runPS(ps, 30000);
-});
+ipcMain.handle('clean:ram', async () => ({
+  ok: false,
+  output: 'Принудительная очистка Standby/Working Set отключена: Windows управляет памятью самостоятельно. Принудительное вытеснение рабочих наборов может вызвать повторную загрузку данных и микрофризы.'
+}));
 
 ipcMain.handle('clean:temp', async () => {
   const ps = `
 $paths = @($env:TEMP, 'C:\\Windows\\Temp', "$env:LOCALAPPDATA\\Microsoft\\Windows\\INetCache")
 foreach($p in $paths){ if(Test-Path $p){ Get-ChildItem $p -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } }
-$shader = @("$env:LOCALAPPDATA\\NVIDIA\\DXCache", "$env:LOCALAPPDATA\\D3DSCache", "$env:LOCALAPPDATA\\AMD\\DxCache")
-foreach($p in $shader){ if(Test-Path $p){ Remove-Item "$p\\*" -Recurse -Force -ErrorAction SilentlyContinue } }
-Clear-DnsClientCache; ipconfig /flushdns | Out-Null
-Write-Output 'Temp, shader cache and DNS cleaned'`;
+Write-Output 'Temporary files cleaned; shader caches and DNS settings were left untouched'`;
   return runPS(ps, 90000);
 });
 
