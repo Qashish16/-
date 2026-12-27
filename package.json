@@ -34,7 +34,7 @@
         { "target": "portable", "arch": ["x64"] }
       ],
       "icon": "build/icon.png",
-      "requestedExecutionLevel": "requireAdministrator",
+      "requestedExecutionLevel": "asInvoker",
       "artifactName": "NOVA-FPS-Optimizer-Setup-${version}.${ext}"
     },
     "nsis": {
