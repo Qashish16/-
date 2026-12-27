@@ -30,8 +30,7 @@ jobs:
       - name: Validate tweak safety rules
         run: npm test
       - name: Audit npm dependencies
-        continue-on-error: true
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: Build web assets
         run: npm run build
       - name: Build Windows installers
