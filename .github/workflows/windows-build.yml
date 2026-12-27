@@ -1,4 +1,4 @@
-name: NOVA Windows build
+name: BOOST PRO Windows build
 
 on:
   pull_request:
@@ -36,7 +36,7 @@ jobs:
       - name: Verify installer artifacts
         shell: pwsh
         run: |
-          $expected = @('NOVA-FPS-Optimizer-Setup-1.0.0.exe', 'NOVA-FPS-Optimizer-Portable-1.0.0.exe')
+          $expected = @('BOOST-PRO-Setup-1.0.0.exe', 'BOOST-PRO-Portable-1.0.0.exe')
           foreach ($name in $expected) {
             $file = Get-Item (Join-Path 'release' $name) -ErrorAction Stop
             if ($file.Length -lt 1000000) { throw "Installer is unexpectedly small: $name" }
@@ -48,7 +48,7 @@ jobs:
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
-          name: NOVA-FPS-Optimizer-Windows
+          name: BOOST-PRO-Windows
           path: release/*.exe
           if-no-files-found: error
           retention-days: 14
