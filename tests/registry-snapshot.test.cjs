@@ -40,6 +40,7 @@ try {
     }
     $snapshot += [pscustomobject]@{ path=$x.path; name=$x.name; keyExists=$keyExists; exists=$exists; kind=$kind; value=$value }
   }
+  $snapshot = ConvertFrom-Json (ConvertTo-Json -InputObject @($snapshot) -Compress -Depth 6)
   $key = $hive.OpenSubKey($existingSub, $true)
   $key.SetValue('DwordValue', 99, [Microsoft.Win32.RegistryValueKind]::DWord)
   $key.DeleteValue('StringValue', $false)
@@ -55,7 +56,8 @@ try {
     if ($x.exists) {
       if (-not $key) { $key = $hive.CreateSubKey($sub) }
       $kind = [Enum]::Parse([Microsoft.Win32.RegistryValueKind], [string]$x.kind)
-      $key.SetValue([string]$x.name, $x.value, $kind)
+      $restoreValue = if ($kind -eq [Microsoft.Win32.RegistryValueKind]::DWord) { [int]$x.value } else { [string]$x.value }
+      $key.SetValue([string]$x.name, $restoreValue, $kind)
     } elseif ($key) {
       $key.DeleteValue([string]$x.name, $false)
     }
