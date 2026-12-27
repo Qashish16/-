@@ -92,7 +92,13 @@ $items | Where-Object { -not $_.keyExists } | Select-Object -ExpandProperty path
   }
 }
 Write-Output 'Исходные значения реестра восстановлены'`;
-  return runPS(ps, 20000);
+  const restored = await runPS(ps, 20000);
+  if (!restored.ok) return restored;
+  const verified = await captureTweakSnapshot(id);
+  if (!verified.ok || JSON.stringify(verified.snapshot) !== JSON.stringify(snapshot)) {
+    return { ok: false, output: 'Команда отката завершилась, но контрольное чтение не подтвердило точное восстановление. Снимок сохранён. ' + (verified.output || '') };
+  }
+  return { ok: true, output: 'Исходные значения восстановлены и проверены.' };
 }
 
 let win = null;
@@ -100,8 +106,12 @@ let gameTimer = null;
 let ramTimer = null;
 
 const configPath = () => path.join(app.getPath('userData'), 'nova-fps-config.json');
+const DEFAULT_CONFIG = Object.freeze({ autoGameMode: true, autoBoost: true, standbyAutoClean: false, standbyIntervalMin: 5, gameExes: [] });
 function loadConfig() {
-  try { return JSON.parse(fs.readFileSync(configPath(), 'utf8')); } catch { return {}; }
+  try {
+    const saved = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
+    return { ...DEFAULT_CONFIG, ...(saved && typeof saved === 'object' ? saved : {}) };
+  } catch { return { ...DEFAULT_CONFIG }; }
 }
 function saveConfig(cfg) {
   try { fs.writeFileSync(configPath(), JSON.stringify(cfg, null, 2)); } catch {}
@@ -171,20 +181,52 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
   activeTweaks.add(id);
   try {
     const file = snapshotPath(id);
-    if (fs.existsSync(file)) return { ok: false, output: 'Для этого твика уже существует снимок. Сначала выполните откат.' };
-    const captured = await captureTweakSnapshot(id);
-    if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot: captured.snapshot }, null, 2), { flag: 'wx' });
-    fs.renameSync(tmp, file);
-    const applied = await runPS(t.apply);
-    if (!applied.ok) {
-      const restored = await restoreTweakSnapshot(id, captured.snapshot);
-      if (restored.ok) fs.unlinkSync(file);
-      return { ok: false, output: 'Твик не применён. ' + applied.output + (restored.ok ? ' Исходные значения восстановлены.' : ' ВНИМАНИЕ: автоматическое восстановление не удалось; снимок сохранён: ' + restored.output) };
+    let snapshot;
+    let createdSnapshot = false;
+
+    // Reuse the first snapshot on every subsequent ON operation. Never overwrite the original baseline.
+    if (fs.existsSync(file)) {
+      let saved;
+      try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
+      catch { return { ok: false, output: 'Существующий снимок повреждён. Он сохранён без изменений; применение заблокировано.' }; }
+      const valid = saved.version === 1 && saved.id === id && Array.isArray(saved.snapshot) &&
+        saved.snapshot.length === SAFE_REGISTRY_TWEAKS[id].length &&
+        saved.snapshot.every((item, index) => item && item.path === SAFE_REGISTRY_TWEAKS[id][index].path &&
+          item.name === SAFE_REGISTRY_TWEAKS[id][index].name &&
+          typeof item.keyExists === 'boolean' && typeof item.exists === 'boolean' &&
+          (item.exists ? item.kind === SAFE_REGISTRY_TWEAKS[id][index].type &&
+            (item.kind === 'DWord' ? Number.isInteger(item.value) : typeof item.value === 'string')
+            : item.kind === null && item.value === null));
+      if (!valid) return { ok: false, output: 'Существующий снимок не соответствует схеме. Он сохранён без изменений; применение заблокировано.' };
+      snapshot = saved.snapshot;
+    } else {
+      const captured = await captureTweakSnapshot(id);
+      if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
+      snapshot = captured.snapshot;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = file + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot }, null, 2), { flag: 'wx' });
+      fs.renameSync(tmp, file);
+      createdSnapshot = true;
     }
-    return { ok: true, output: applied.output + ' Снимок точного отката сохранён.' };
+
+    const applied = await runPS(t.apply);
+    let verified = false;
+    if (applied.ok && t.check && t.expectOn) {
+      const checkCommand = '$v = ' + t.check + "; if ($null -eq $v) { Write-Output '__NULL__' } else { Write-Output ([string]$v) }";
+      const check = await runPS(checkCommand, 15000);
+      verified = check.ok && check.output.trim().split(/\r?\n/).pop() === String(t.expectOn);
+    }
+    if (!applied.ok || !verified) {
+      const restored = await restoreTweakSnapshot(id, snapshot);
+      if (createdSnapshot && restored.ok) fs.unlinkSync(file);
+      return {
+        ok: false,
+        output: 'Твик не прошёл проверку применения. ' + (applied.output || 'Контрольное чтение не совпало с ожидаемым значением.') +
+          (restored.ok ? ' Исходные значения восстановлены и проверены.' : ' ВНИМАНИЕ: откат не подтверждён; исходный снимок сохранён. ' + restored.output)
+      };
+    }
+    return { ok: true, output: (applied.output || 'Настройка применена.') + ' Изменение проверено; исходный снимок сохранён.' };
   } catch (error) {
     return { ok: false, output: 'Ошибка безопасного применения: ' + error.message };
   } finally {
