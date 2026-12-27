@@ -40,8 +40,8 @@ jobs:
         shell: pwsh
         run: |
           $lockContent = [IO.File]::ReadAllText((Join-Path $PWD 'package-lock.json'))
-          git fetch origin "${{ github.ref_name }}"
-          git reset --hard "origin/${{ github.ref_name }}"
+          git fetch origin "+refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}"
+          git reset --hard "refs/remotes/origin/${{ github.ref_name }}"
           [IO.File]::WriteAllText((Join-Path $PWD 'package-lock.json'), $lockContent, [Text.UTF8Encoding]::new($false))
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
