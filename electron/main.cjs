@@ -193,8 +193,12 @@ $names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s
 });
 
 ipcMain.handle('services:set', async (_e, name, mode) => {
-  // mode: 'disabled' | 'auto' | 'demand'
-  const safe = String(name).replace(/[^A-Za-z0-9_.-]/g, '');
+  // Strict allowlist: renderer input must never become an arbitrary service command.
+  const allowed = new Set(['SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc']);
+  if (!allowed.has(String(name)) || !['disabled','auto','demand'].includes(String(mode))) {
+    return { ok: false, output: 'Недопустимая служба или режим запуска.' };
+  }
+  const safe = String(name);
   const ps = mode === 'disabled'
     ? `sc.exe config ${safe} start= disabled; net stop ${safe} /y; Write-Output '${safe} disabled'`
     : `sc.exe config ${safe} start= ${mode}; net start ${safe}; Write-Output '${safe} start=${mode}'`;
@@ -223,7 +227,7 @@ async function detectGames() {
 ipcMain.handle('games:detect', async () => detectGames());
 
 ipcMain.handle('games:boost', async (_e, pid) => {
-  const ps = `$p=Get-Process -Id ${parseInt(pid, 10)} -ErrorAction SilentlyContinue; if($p){ $p.PriorityClass='High'; try{$p.ProcessorAffinity=[IntPtr]::new([math]::Pow(2,[System.Environment]::ProcessorCount)-1)}catch{}; Write-Output "Boosted $($p.ProcessName)" }`;
+  const ps = `$p=Get-Process -Id ${parseInt(pid, 10)} -ErrorAction SilentlyContinue; if($p){ $p.PriorityClass='AboveNormal'; Write-Output "Priority set to AboveNormal for $($p.ProcessName); affinity unchanged" }`;
   return runPS(ps, 20000);
 });
 
@@ -256,7 +260,7 @@ function startWatchers() {
         if (win) win.webContents.send('games:changed', games);
         if (games.length && cfg.autoBoost) {
           for (const g of games) {
-            const ps = `$p=Get-Process -Id ${g.pid} -ErrorAction SilentlyContinue; if($p -and $p.PriorityClass -ne 'High'){ $p.PriorityClass='High'; Write-Output 'boosted' }`;
+            const ps = `$p=Get-Process -Id ${g.pid} -ErrorAction SilentlyContinue; if($p -and $p.PriorityClass -ne 'AboveNormal'){ $p.PriorityClass='AboveNormal'; Write-Output 'boosted' }`;
             const r = await runPS(ps, 10000);
             if (r.output.includes('boosted') && win) win.webContents.send('log', `[Игра] ${g.name} — приоритет повышен до High`);
           }
@@ -265,13 +269,7 @@ function startWatchers() {
     }, 3000);
   }
 
-  if (cfg.standbyAutoClean) {
-    const everyMin = Math.max(1, cfg.standbyIntervalMin || 5);
-    ramTimer = setInterval(async () => {
-      const r = await runPS(`Add-Type -TypeDefinition "using System; using System.Runtime.InteropServices; public class M2 { [DllImport(\\"ntdll.dll\\")] public static extern int NtSetSystemInformation(int c, IntPtr p, int l); public static void P(){ var h=Marshal.AllocHGlobal(8); Marshal.WriteInt64(h,3); NtSetSystemInformation(80,h,8); Marshal.FreeHGlobal(h); } }"; try{[M2]::P()}catch{}; Write-Output 'Standby cleaned (auto)'`, 20000);
-      if (win) win.webContents.send('log', `[RAM] ${r.output || 'Standby очищен автоматически'}`);
-    }, everyMin * 60 * 1000);
-  }
+  // Standby-list auto-cleaning was removed because it can increase stutter.
 }
 
 app.whenReady().then(createWindow);
