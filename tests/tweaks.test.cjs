@@ -30,6 +30,17 @@ test('only explicitly snapshotted per-user registry tweaks are enabled', () => {
   }
 });
 
+test('every enabled tweak apply command matches its exact snapshot specification', () => {
+  const byId = Object.fromEntries(data.tweaks.map(t => [t.id, t]));
+  for (const [id, entries] of Object.entries(snapshotSpec)) {
+    const command = byId[id].apply;
+    const declaredNames = [...command.matchAll(/-Name '([^']+)'/g)].map(match => match[1]).sort();
+    const snapshotNames = entries.map(entry => entry.name).sort();
+    assert.deepEqual(declaredNames, snapshotNames, `snapshot fields do not match apply command: ${id}`);
+    for (const entry of entries) assert.ok(command.includes(entry.path), `missing registry path in apply command: ${id} / ${entry.path}`);
+  }
+});
+
 test('profiles reference only enabled tweaks', () => {
   const byId = Object.fromEntries(data.tweaks.map(t => [t.id, t]));
   for (const [profileId, profile] of Object.entries(data.profiles)) {
