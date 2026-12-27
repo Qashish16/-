@@ -352,7 +352,7 @@ Write-Output "Удалено объектов: $removed; пропущено за
 ipcMain.handle('services:list', async () => {
   const ps = `
 $names=@('SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc')
-$names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s){ $d=(Get-CimInstance Win32_Service -Filter "Name='$_'"); [pscustomobject]@{ Name=$_.ToString(); Display=$s.DisplayName; Status=$s.Status.ToString(); StartType=$s.StartType.ToString() } } } | ConvertTo-Json -Compress`;
+$names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s){ $d=(Get-CimInstance Win32_Service -Filter "Name='$_'"); [pscustomobject]@{ Name=$_.ToString(); Display=$s.DisplayName; Status=$s.Status.ToString(); StartType=[string]$d.StartMode } } } | ConvertTo-Json -Compress`;
   const r = await runPS(ps, 30000);
   try { const j = JSON.parse(r.output.split(/\r?\n/).pop()); const rows = Array.isArray(j) ? j : [j]; return rows.map(x => ({ ...x, HasSnapshot: fs.existsSync(serviceSnapshot(x.Name)) })); }
   catch { return []; }
@@ -408,7 +408,9 @@ async function detectGames() {
 ipcMain.handle('games:detect', async () => detectGames());
 
 ipcMain.handle('games:boost', async (_e, pid) => {
-  const ps = `$p=Get-Process -Id ${parseInt(pid, 10)} -ErrorAction SilentlyContinue; if($p){ $p.PriorityClass='AboveNormal'; Write-Output "Priority set to AboveNormal for $($p.ProcessName); affinity unchanged" }`;
+  const gamePid = Number(pid);
+  if (!Number.isSafeInteger(gamePid) || gamePid <= 0) return { ok: false, output: 'Некорректный PID процесса.' };
+  const ps = `$p=Get-Process -Id ${gamePid} -ErrorAction SilentlyContinue; if(-not $p){ throw 'Процесс игры уже завершён или недоступен' }; $p.PriorityClass='AboveNormal'; Write-Output "Priority set to AboveNormal for $($p.ProcessName); affinity unchanged"`;
   return runPS(ps, 20000);
 });
 
@@ -425,8 +427,28 @@ ipcMain.handle('games:addExe', async () => {
 });
 
 ipcMain.handle('config:get', () => loadConfig());
-ipcMain.handle('config:set', (_e, patch) => { const c = { ...loadConfig(), ...patch }; saveConfig(c); startWatchers(); return c; });
-ipcMain.handle('backup:openFolder', async (_e, dir) => { if (dir) shell.openPath(dir); });
+ipcMain.handle('config:set', (_e, patch) => {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return loadConfig();
+  const next = { ...loadConfig() };
+  if (typeof patch.autoGameMode === 'boolean') next.autoGameMode = patch.autoGameMode;
+  if (typeof patch.autoBoost === 'boolean') next.autoBoost = patch.autoBoost;
+  // Standby cleaning is intentionally disabled; do not persist a misleading ON state.
+  if (typeof patch.standbyAutoClean === 'boolean') next.standbyAutoClean = false;
+  if (Number.isFinite(patch.standbyIntervalMin)) next.standbyIntervalMin = Math.max(1, Math.min(60, Math.round(patch.standbyIntervalMin)));
+  if (Array.isArray(patch.gameExes)) next.gameExes = [...new Set(patch.gameExes.filter(x => typeof x === 'string' && /^[a-z0-9_. -]+\\.exe$/i.test(x)).map(x => x.trim()).filter(Boolean))].slice(0, 100);
+  saveConfig(next);
+  startWatchers();
+  return next;
+});
+ipcMain.handle('backup:openFolder', async (_e, dir) => {
+  const expected = path.join(os.homedir(), 'Documents', 'BOOST-PRO-Backups');
+  const resolved = path.resolve(String(dir || ''));
+  if (!dir || (resolved !== path.resolve(expected) && !resolved.startsWith(path.resolve(expected) + path.sep))) {
+    return { ok: false, output: 'Открытие разрешено только для папки резервных копий BOOST PRO.' };
+  }
+  const error = await shell.openPath(resolved);
+  return error ? { ok: false, output: error } : { ok: true, output: 'Папка резервных копий открыта.' };
+});
 
 // ---------- Watchers: game auto-boost + RAM auto-clean ----------
 function startWatchers() {
