@@ -240,7 +240,7 @@ async function runProfile(profileId) {
       <div class="actions">
         <button class="btn ghost" id="profile-cancel">Отмена</button>
         <button class="btn danger" id="profile-restore">Сначала точку восстановления</button>
-        <button class="btn primary" id="profile-start">Применить профиль</button>
+        <button class="btn primary" id="profile-start" disabled title="Сначала создайте точку восстановления">Сначала создайте точку восстановления</button>
       </div>
     </div></div>`;
   const close = () => { $('#modal-root').innerHTML = ''; renderPage(); };
@@ -250,7 +250,15 @@ async function runProfile(profileId) {
     const r = await API.createRestorePoint();
     log('Точка восстановления: ' + (r.output || ''), r.ok ? 'ok' : 'err');
     toast(r.ok ? 'Точка восстановления создана' : 'Не удалось создать точку', r.output || '', r.ok ? 'ok' : 'err');
-    e.target.disabled = false; e.target.textContent = 'Точка восстановления готова ✓';
+    const start = $('#profile-start');
+    if (r.ok) {
+      e.target.textContent = 'Точка восстановления готова ✓';
+      if (start) { start.disabled = false; start.title = ''; start.textContent = 'Применить профиль'; }
+    } else {
+      e.target.disabled = false;
+      e.target.textContent = 'Повторить создание точки';
+      if (start) { start.disabled = true; start.title = 'Без успешной точки восстановления массовое применение заблокировано'; }
+    }
   };
   $('#profile-start').onclick = async (e) => {
     e.target.disabled = true; $('#profile-cancel').disabled = true; $('#profile-restore').disabled = true;
