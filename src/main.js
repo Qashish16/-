@@ -227,7 +227,7 @@ async function toggleTweak(id) {
   }
   const r = await applyCore(id, next);
   if (r.ok) toast(next ? 'Твик включён' : 'Твик отключён', t.title);
-  else toast('Не удалось применить', r.output || 'Запустите приложение от имени администратора', 'err');
+  else toast('Не удалось применить', r.output || 'Проверьте права доступа; для этой операции администратор не требуется', 'err');
 }
 
 /* Profile apply modal with live progress */
@@ -266,17 +266,19 @@ async function runProfile(profileId) {
 }
 
 async function revertAll() {
-  const ids = Object.keys(state.enabled).filter(k => state.enabled[k]);
+  const ids = Object.keys(state.enabled).filter(k => state.enabled[k] && TWEAK_BY_ID[k]?.status === 'ready');
   if (!ids.length) { toast('Откатывать нечего', 'Нет активных твиков', 'warn'); return; }
-  const ok = await confirmModal('Откатить всё?', `Будут отключены все активные твики (${ids.length} шт.): вернутся стандартные планы питания, службы, реестр и параметры сети. Рекомендуется сначала создать точку восстановления.`, 'Откатить всё', true);
+  const ok = await confirmModal('Откатить всё?', `Будут восстановлены исходные значения ${ids.length} проверенных пользовательских твиков из индивидуальных снимков. Системные службы и сеть не изменяются.`, 'Откатить всё', true);
   if (!ok) return;
   $('#modal-root').innerHTML = `<div class="modal-bg"><div class="modal"><h2>Откат всех твиков…</h2><div class="apply-list">${ids.map(id => `<div class="row" id="rrow-${id}"><span class="st">·</span><span>${esc(TWEAK_BY_ID[id]?.title || id)}</span></div>`).join('')}</div><div class="actions"><button class="btn primary hidden" id="revert-close">Закрыть</button></div></div></div>`;
+  let failed = 0;
   for (const id of ids) {
     const st = $(`#rrow-${id} .st`); if (st) st.innerHTML = '<span class="spin"></span>';
     const r = await applyCore(id, false);
+    if (!r.ok) failed++;
     if (st) st.innerHTML = r.ok ? '<span style="color:#6ee7b7">✓</span>' : '<span style="color:#fb4d6d">✗</span>';
   }
-  log('Полный откат выполнен: система возвращена к стандартным настройкам', 'ok');
+  log(failed ? `Откат завершён с ошибками: ${ids.length - failed} успешно, ${failed} не восстановлено` : `Исходные значения ${ids.length} твиков восстановлены`, failed ? 'warn' : 'ok');
   const btn = $('#revert-close');
   if (btn) { btn.classList.remove('hidden'); btn.onclick = () => { $('#modal-root').innerHTML = ''; renderPage(); }; }
   else { $('#modal-root').innerHTML = ''; renderPage(); }
@@ -421,7 +423,7 @@ function pageDashboard() {
   </div>
   <div class="section-title">БЫСТРЫЕ ДЕЙСТВИЯ</div>
   <div class="grid g-quick">
-    <button class="quick-btn" data-action="restore"><div class="qi">🛟</div><b>Точка восстановления</b><span>Создать снимок системы перед твиками Windows Checkpoint-Computer.</span></button>
+    <button class="quick-btn" data-action="restore"><div class="qi">🛟</div><b>Точка восстановления Windows</b><span>Требует права администратора. Без них используйте пользовательский бэкап и индивидуальные снимки твиков.</span></button>
     <button class="quick-btn" data-action="clean-ram"><div class="qi">🧹</div><b>Очистка RAM отключена</b><span>Принудительная очистка может вызвать микрофризы; функция недоступна в BOOST PRO.</span></button>
     <button class="quick-btn" data-action="clean-temp"><div class="qi">🗑️</div><b>Очистка Temp и кэша</b><span>Временные файлы, кэш шейдеров DirectX/NVIDIA/AMD, DNS-кэш.</span></button>
     <button class="quick-btn" data-action="revert-all"><div class="qi">↩️</div><b>Откатить всё</b><span>Вернуть Windows к стандартным настройкам одним нажатием.</span></button>
@@ -488,9 +490,9 @@ function pageBackup() {
         <div class="kv"><b>RAM</b><span>${esc(si.ramGB || '—')} ГБ</span></div>
         <div class="kv"><b>Видеокарта</b><span>${esc(si.gpu || '—')}</span></div>
         <div class="kv"><b>Диск C:</b><span>${esc(si.diskFreeGB ?? '—')} ГБ свободно из ${esc(si.diskTotalGB ?? '—')} ГБ</span></div>
-        <div class="kv"><b>Права администратора</b><span>${si.isAdmin ? '✅ Есть (доступные операции работают с повышенными правами)' : IS_ELECTRON ? '❌ Нет — перезапустите с повышением прав' : 'Симуляция превью'}</span></div>
+        <div class="kv"><b>Права администратора</b><span>${si.isAdmin ? '✅ Есть (доступные операции работают с повышенными правами)' : IS_ELECTRON ? 'ℹ️ Пользовательский режим — доступно 7 проверенных настроек HKCU' : 'Симуляция превью'}</span></div>
       </div></div>
-    <div class="card"><h3>Защита и откат</h3><p class="hint">Точка восстановления — снимок всей системы. Экспорт реестра сохраняет ветки, которые трогают твики.</p>
+    <div class="card"><h3>Защита и откат</h3><p class="hint">Снимок Windows требует администратора. Экспорт сохраняет только пользовательские ветки HKCU и снимки точного отката.</p>
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
         <button class="btn primary" data-action="restore">🛟 Создать точку восстановления</button>
         <button class="btn" data-action="backup-reg">💾 Экспорт реестра (бэкап твиков)</button>
@@ -599,9 +601,9 @@ async function handleAction(action, el) {
   if (action === 'export-config') {
     const blob = new Blob([JSON.stringify({ app: 'BOOST PRO', version: 1, enabled: Object.keys(state.enabled).filter(k => state.enabled[k]), config: state.config }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'nova-fps-profile.json'; a.click();
+    a.href = URL.createObjectURL(blob); a.download = 'boost-pro-profile.json'; a.click();
     URL.revokeObjectURL(a.href);
-    toast('Профиль экспортирован', 'Файл nova-fps-profile.json сохранён');
+    toast('Профиль экспортирован', 'Файл boost-pro-profile.json сохранён');
     return;
   }
   if (action === 'detect') { await detectGamesUI(true); return; }
@@ -769,12 +771,12 @@ function updateSysInfoUI(si) {
   const side = $('#side-sys');
   if (side) side.innerHTML = `${esc(si.os || '')}<br><b style="color:#fff">${esc(si.cpu || '')}</b><br>${esc(si.gpu || '')}<br>RAM: ${esc(si.ramGB || '–')} ГБ · ядер: ${esc(si.cores || '–')}`;
   const dashOs = $('#dash-os'); if (dashOs) dashOs.textContent = (si.os || '').split('(')[0].trim() || 'Windows';
-  const adm = $('#dash-admin'); if (adm && IS_ELECTRON) adm.textContent = si.isAdmin ? '✅ Права администратора есть' : '⚠️ Нет прав администратора: твики могут не примениться';
+  const adm = $('#dash-admin'); if (adm && IS_ELECTRON) adm.textContent = si.isAdmin ? '✅ Права администратора есть' : 'ℹ️ Пользовательский режим: доступны проверенные настройки текущего пользователя';
   const badge = $('#admin-badge');
   if (badge && IS_ELECTRON) {
-    badge.textContent = si.isAdmin ? '● АДМИНИСТРАТОР' : '● НЕТ ПРАВ АДМИНА';
-    badge.style.color = si.isAdmin ? '#6ee7b7' : '#fcd34d';
-    if (!si.isAdmin) badge.title = 'Приложение должно быть запущено с повышением прав; иначе часть системных операций будет недоступна';
+    badge.textContent = si.isAdmin ? '● РЕЖИМ АДМИНИСТРАТОРА' : '● ПОЛЬЗОВАТЕЛЬСКИЙ РЕЖИМ';
+    badge.style.color = '#6ee7b7';
+    if (!si.isAdmin) badge.title = 'BOOST PRO работает без администратора. Доступны только проверенные настройки HKCU; системные операции требуют администратора.';
   }
 }
 
