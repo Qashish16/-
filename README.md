@@ -44,7 +44,7 @@ NOVA FPS Optimizer — Windows-приложение для управляемо�
 
 ## Разработка и локальная проверка
 
-Требуется Node.js 20 LTS.
+Требуется Node.js 22 LTS.
 
 ```bash
 npm ci
