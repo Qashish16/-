@@ -401,23 +401,48 @@
   "profiles": {
     "ultra": {
       "name": "ULTRA GAMING",
-      "desc": "Максимум FPS и отклика: все игровые твики питания, GPU, сети и системы.",
-      "tweaks": ["ultimate-performance", "power-throttling-off", "cpu-boost-aggressive", "cores-parking-off", "disk-never-sleep", "hw-gpu-scheduling", "game-dvr-off", "mmcss-games-priority", "game-mode-on", "gamebar-ui-off", "directx-global-high", "nagle-off", "network-throttling-off", "tcp-stack-tuned", "dns-cloudflare", "mouse-accel-off", "input-latency-reg", "startup-delay-0", "visual-effects-performance", "telemetry-off", "svc-sysmain-off", "svc-xbox-off", "svc-maps-off"]
+      "desc": "Базовый игровой профиль: отключение фоновой записи, включение Game Mode, отключение акселерации мыши и облегчение визуальных эффектов. Без сетевых, BCD, служб и агрессивных CPU-твиков.",
+      "tweaks": [
+        "power-throttling-off",
+        "game-dvr-off",
+        "game-mode-on",
+        "gamebar-ui-off",
+        "mouse-accel-off",
+        "startup-delay-0",
+        "visual-effects-performance"
+      ]
     },
     "competitive": {
       "name": "COMPETITIVE / ESPORTS",
-      "desc": "Минимальный input lag для шутеров: мышь, таймер, сеть, парковка ядер, MPO-фикс.",
-      "tweaks": ["ultimate-performance", "cores-parking-off", "cpu-boost-aggressive", "power-throttling-off", "hw-gpu-scheduling", "game-dvr-off", "mmcss-games-priority", "mpo-fix", "dynamic-tick-off", "nagle-off", "network-throttling-off", "mouse-accel-off", "input-latency-reg", "visual-effects-performance", "transparency-off", "svc-sysmain-off", "svc-search-off"]
+      "desc": "Осторожный профиль для шутеров: только пользовательские настройки мыши, Game DVR и визуальные эффекты. Низкоуровневые таймеры и сетевые параметры не меняются.",
+      "tweaks": [
+        "power-throttling-off",
+        "game-dvr-off",
+        "mouse-accel-off",
+        "visual-effects-performance",
+        "transparency-off"
+      ]
     },
     "balanced": {
       "name": "BALANCED GAMING",
-      "desc": "Заметный прирост без фанатизма: безопасные твики, энергопотребление в норме.",
-      "tweaks": ["hw-gpu-scheduling", "game-dvr-off", "game-mode-on", "mmcss-games-priority", "network-throttling-off", "nagle-off", "mouse-accel-off", "telemetry-off", "svc-sysmain-off", "visual-effects-performance", "startup-delay-0"]
+      "desc": "Умеренный профиль без отключения служб, изменения DNS/TCP и принудительного управления CPU/GPU.",
+      "tweaks": [
+        "game-dvr-off",
+        "game-mode-on",
+        "mouse-accel-off",
+        "visual-effects-performance",
+        "startup-delay-0"
+      ]
     },
     "laptop": {
       "name": "LAPTOP / OFFICE",
-      "desc": "Тихая и холодная система: телеметрия и лишние службы выключены, без агрессивного питания.",
-      "tweaks": ["telemetry-off", "cortana-copilot-off", "svc-maps-off", "svc-search-off", "game-dvr-off", "startup-delay-0", "transparency-off"]
+      "desc": "Профиль ноутбука без принудительного отключения служб и изменения сетевых параметров.",
+      "tweaks": [
+        "cortana-copilot-off",
+        "game-dvr-off",
+        "startup-delay-0",
+        "transparency-off"
+      ]
     }
   }
 }
