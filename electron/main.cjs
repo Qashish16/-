@@ -66,6 +66,7 @@ $hive = [Microsoft.Win32.Registry]::CurrentUser
 foreach ($x in $items) {
   $sub = ([string]$x.path).Substring(6)
   $key = $hive.OpenSubKey($sub, $true)
+  if ($x.keyExists -and -not $key) { $key = $hive.CreateSubKey($sub) }
   if ($x.exists) {
     if (-not $key) { $key = $hive.CreateSubKey($sub) }
     $kind = [Enum]::Parse([Microsoft.Win32.RegistryValueKind], [string]$x.kind)
@@ -83,7 +84,7 @@ $items | Where-Object { -not $_.keyExists } | Select-Object -ExpandProperty path
     $empty = @($k.GetValueNames()).Count -eq 0 -and @($k.GetSubKeyNames()).Count -eq 0
     $k.Close()
     if ($empty) {
-      $split = $sub.LastIndexOf('\\')
+      $split = $sub.LastIndexOf('\')
       if ($split -gt 0) {
         $parent = $hive.OpenSubKey($sub.Substring(0, $split), $true)
         if ($parent) { $parent.DeleteSubKey($sub.Substring($split + 1), $false); $parent.Close() }
@@ -92,7 +93,13 @@ $items | Where-Object { -not $_.keyExists } | Select-Object -ExpandProperty path
   }
 }
 Write-Output 'Исходные значения реестра восстановлены'`;
-  return runPS(ps, 20000);
+  const restored = await runPS(ps, 20000);
+  if (!restored.ok) return restored;
+  const verified = await captureTweakSnapshot(id);
+  if (!verified.ok || JSON.stringify(verified.snapshot) !== JSON.stringify(snapshot)) {
+    return { ok: false, output: 'Команда отката завершилась, но контрольное чтение не подтвердило точное восстановление. Снимок сохранён. ' + (verified.output || '') };
+  }
+  return { ok: true, output: 'Исходные значения восстановлены и проверены.' };
 }
 
 let win = null;
@@ -100,8 +107,12 @@ let gameTimer = null;
 let ramTimer = null;
 
 const configPath = () => path.join(app.getPath('userData'), 'nova-fps-config.json');
+const DEFAULT_CONFIG = Object.freeze({ autoGameMode: true, autoBoost: true, standbyAutoClean: false, standbyIntervalMin: 5, gameExes: [] });
 function loadConfig() {
-  try { return JSON.parse(fs.readFileSync(configPath(), 'utf8')); } catch { return {}; }
+  try {
+    const saved = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
+    return { ...DEFAULT_CONFIG, ...(saved && typeof saved === 'object' ? saved : {}) };
+  } catch { return { ...DEFAULT_CONFIG }; }
 }
 function saveConfig(cfg) {
   try { fs.writeFileSync(configPath(), JSON.stringify(cfg, null, 2)); } catch {}
@@ -171,20 +182,52 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
   activeTweaks.add(id);
   try {
     const file = snapshotPath(id);
-    if (fs.existsSync(file)) return { ok: false, output: 'Для этого твика уже существует снимок. Сначала выполните откат.' };
-    const captured = await captureTweakSnapshot(id);
-    if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot: captured.snapshot }, null, 2), { flag: 'wx' });
-    fs.renameSync(tmp, file);
-    const applied = await runPS(t.apply);
-    if (!applied.ok) {
-      const restored = await restoreTweakSnapshot(id, captured.snapshot);
-      if (restored.ok) fs.unlinkSync(file);
-      return { ok: false, output: 'Твик не применён. ' + applied.output + (restored.ok ? ' Исходные значения восстановлены.' : ' ВНИМАНИЕ: автоматическое восстановление не удалось; снимок сохранён: ' + restored.output) };
+    let snapshot;
+    let createdSnapshot = false;
+
+    // Reuse the first snapshot on every subsequent ON operation. Never overwrite the original baseline.
+    if (fs.existsSync(file)) {
+      let saved;
+      try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
+      catch { return { ok: false, output: 'Существующий снимок повреждён. Он сохранён без изменений; применение заблокировано.' }; }
+      const valid = saved.version === 1 && saved.id === id && Array.isArray(saved.snapshot) &&
+        saved.snapshot.length === SAFE_REGISTRY_TWEAKS[id].length &&
+        saved.snapshot.every((item, index) => item && item.path === SAFE_REGISTRY_TWEAKS[id][index].path &&
+          item.name === SAFE_REGISTRY_TWEAKS[id][index].name &&
+          typeof item.keyExists === 'boolean' && typeof item.exists === 'boolean' &&
+          (item.exists ? item.kind === SAFE_REGISTRY_TWEAKS[id][index].type &&
+            (item.kind === 'DWord' ? Number.isInteger(item.value) : typeof item.value === 'string')
+            : item.kind === null && item.value === null));
+      if (!valid) return { ok: false, output: 'Существующий снимок не соответствует схеме. Он сохранён без изменений; применение заблокировано.' };
+      snapshot = saved.snapshot;
+    } else {
+      const captured = await captureTweakSnapshot(id);
+      if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
+      snapshot = captured.snapshot;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = file + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot }, null, 2), { flag: 'wx' });
+      fs.renameSync(tmp, file);
+      createdSnapshot = true;
     }
-    return { ok: true, output: applied.output + ' Снимок точного отката сохранён.' };
+
+    const applied = await runPS(t.apply);
+    let verified = false;
+    if (applied.ok && t.check && t.expectOn) {
+      const checkCommand = '$v = ' + t.check + "; if ($null -eq $v) { Write-Output '__NULL__' } else { Write-Output ([string]$v) }";
+      const check = await runPS(checkCommand, 15000);
+      verified = check.ok && check.output.trim().split(/\r?\n/).pop() === String(t.expectOn);
+    }
+    if (!applied.ok || !verified) {
+      const restored = await restoreTweakSnapshot(id, snapshot);
+      if (createdSnapshot && restored.ok) fs.unlinkSync(file);
+      return {
+        ok: false,
+        output: 'Твик не прошёл проверку применения. ' + (applied.output || 'Контрольное чтение не совпало с ожидаемым значением.') +
+          (restored.ok ? ' Исходные значения восстановлены и проверены.' : ' ВНИМАНИЕ: откат не подтверждён; исходный снимок сохранён. ' + restored.output)
+      };
+    }
+    return { ok: true, output: (applied.output || 'Настройка применена.') + ' Изменение проверено; исходный снимок сохранён.' };
   } catch (error) {
     return { ok: false, output: 'Ошибка безопасного применения: ' + error.message };
   } finally {
@@ -310,7 +353,7 @@ Write-Output "Удалено объектов: $removed; пропущено за
 ipcMain.handle('services:list', async () => {
   const ps = `
 $names=@('SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc')
-$names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s){ $d=(Get-CimInstance Win32_Service -Filter "Name='$_'"); [pscustomobject]@{ Name=$_.ToString(); Display=$s.DisplayName; Status=$s.Status.ToString(); StartType=$s.StartType.ToString() } } } | ConvertTo-Json -Compress`;
+$names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s){ $d=(Get-CimInstance Win32_Service -Filter "Name='$_'"); [pscustomobject]@{ Name=$_.ToString(); Display=$s.DisplayName; Status=$s.Status.ToString(); StartType=[string]$d.StartMode } } } | ConvertTo-Json -Compress`;
   const r = await runPS(ps, 30000);
   try { const j = JSON.parse(r.output.split(/\r?\n/).pop()); const rows = Array.isArray(j) ? j : [j]; return rows.map(x => ({ ...x, HasSnapshot: fs.existsSync(serviceSnapshot(x.Name)) })); }
   catch { return []; }
@@ -366,7 +409,9 @@ async function detectGames() {
 ipcMain.handle('games:detect', async () => detectGames());
 
 ipcMain.handle('games:boost', async (_e, pid) => {
-  const ps = `$p=Get-Process -Id ${parseInt(pid, 10)} -ErrorAction SilentlyContinue; if($p){ $p.PriorityClass='AboveNormal'; Write-Output "Priority set to AboveNormal for $($p.ProcessName); affinity unchanged" }`;
+  const gamePid = Number(pid);
+  if (!Number.isSafeInteger(gamePid) || gamePid <= 0) return { ok: false, output: 'Некорректный PID процесса.' };
+  const ps = `$p=Get-Process -Id ${gamePid} -ErrorAction SilentlyContinue; if(-not $p){ throw 'Процесс игры уже завершён или недоступен' }; $p.PriorityClass='AboveNormal'; Write-Output "Priority set to AboveNormal for $($p.ProcessName); affinity unchanged"`;
   return runPS(ps, 20000);
 });
 
@@ -383,8 +428,28 @@ ipcMain.handle('games:addExe', async () => {
 });
 
 ipcMain.handle('config:get', () => loadConfig());
-ipcMain.handle('config:set', (_e, patch) => { const c = { ...loadConfig(), ...patch }; saveConfig(c); startWatchers(); return c; });
-ipcMain.handle('backup:openFolder', async (_e, dir) => { if (dir) shell.openPath(dir); });
+ipcMain.handle('config:set', (_e, patch) => {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return loadConfig();
+  const next = { ...loadConfig() };
+  if (typeof patch.autoGameMode === 'boolean') next.autoGameMode = patch.autoGameMode;
+  if (typeof patch.autoBoost === 'boolean') next.autoBoost = patch.autoBoost;
+  // Standby cleaning is intentionally disabled; do not persist a misleading ON state.
+  if (typeof patch.standbyAutoClean === 'boolean') next.standbyAutoClean = false;
+  if (Number.isFinite(patch.standbyIntervalMin)) next.standbyIntervalMin = Math.max(1, Math.min(60, Math.round(patch.standbyIntervalMin)));
+  if (Array.isArray(patch.gameExes)) next.gameExes = [...new Set(patch.gameExes.filter(x => typeof x === 'string' && /^[a-z0-9_. -]+\.exe$/i.test(x)).map(x => x.trim()).filter(Boolean))].slice(0, 100);
+  saveConfig(next);
+  startWatchers();
+  return next;
+});
+ipcMain.handle('backup:openFolder', async (_e, dir) => {
+  const expected = path.join(os.homedir(), 'Documents', 'BOOST-PRO-Backups');
+  const resolved = path.resolve(String(dir || ''));
+  if (!dir || (resolved !== path.resolve(expected) && !resolved.startsWith(path.resolve(expected) + path.sep))) {
+    return { ok: false, output: 'Открытие разрешено только для папки резервных копий BOOST PRO.' };
+  }
+  const error = await shell.openPath(resolved);
+  return error ? { ok: false, output: error } : { ok: true, output: 'Папка резервных копий открыта.' };
+});
 
 // ---------- Watchers: game auto-boost + RAM auto-clean ----------
 function startWatchers() {
