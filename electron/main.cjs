@@ -316,10 +316,33 @@ $names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s
   catch { return []; }
 });
 
-ipcMain.handle('services:set', async () => ({
-  ok: false,
-  output: 'Изменение служб временно заблокировано: точное сохранение и восстановление типа запуска и состояния каждой службы ещё не реализовано. Сетевые службы и службы удалённого доступа программа не меняет.'
-}));
+const MANAGED_SERVICES = new Set(['SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc']);
+const serviceSnapshot = (name) => path.join(app.getPath('userData'), 'service-snapshots', name + '.json');
+ipcMain.handle('services:set', async (_event, name, mode) => {
+  if (!MANAGED_SERVICES.has(name) || !['disabled','auto','manual','restore'].includes(mode)) return {ok:false,output:'Недопустимая служба или действие.'};
+  const snap = serviceSnapshot(name); const dir = path.dirname(snap); fs.mkdirSync(dir,{recursive:true});
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'boost-pro-svc-'));
+  const scriptFile = path.join(tmp,'service.ps1'); const resultFile = path.join(tmp,'result.json');
+  const cfg = Buffer.from(JSON.stringify({name,mode,snap,resultFile}),'utf8').toString('base64');
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    "$c=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${CFG}')) | ConvertFrom-Json",
+    "$n=[string]$c.name; $m=[string]$c.mode; $sp=[string]$c.snap; $rp=[string]$c.resultFile",
+    "$svc=Get-CimInstance Win32_Service -Filter \"Name='$n'\"; if(-not $svc){throw 'Service not found'}; $key=\"HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$n\"",
+    "if($m -eq 'restore'){ if(-not(Test-Path -LiteralPath $sp)){throw 'Нет снимка исходного состояния'}; $v=Get-Content -LiteralPath $sp -Raw | ConvertFrom-Json; $st=switch($v.StartMode){'Auto'{'Automatic'} 'Manual'{'Manual'} 'Disabled'{'Disabled'} default{'Manual'}}; Set-Service $n -StartupType $st; if($v.DelayedExists){New-ItemProperty -LiteralPath $key -Name DelayedAutoStart -PropertyType DWord -Value ([int]$v.Delayed) -Force | Out-Null}else{Remove-ItemProperty -LiteralPath $key -Name DelayedAutoStart -ErrorAction SilentlyContinue}; $cur=Get-Service $n; if($v.State -eq 'Running' -and $cur.Status -ne 'Running'){Start-Service $n}else{if($v.State -ne 'Running' -and $cur.Status -ne 'Stopped'){Stop-Service $n -ErrorAction Stop}}; Remove-Item -LiteralPath $sp -Force; $msg=\"Исходное состояние $n восстановлено\" } else { if(-not(Test-Path -LiteralPath $sp)){ $reg=Get-ItemProperty -LiteralPath $key; $de=$reg.PSObject.Properties.Name -contains 'DelayedAutoStart'; $dv=if($de){[int]$reg.DelayedAutoStart}else{0}; [pscustomobject]@{StartMode=[string]$svc.StartMode;State=[string]$svc.State;DelayedExists=$de;Delayed=$dv} | ConvertTo-Json | Set-Content -LiteralPath $sp -Encoding UTF8 }; if($m -eq 'disabled'){ $cur=Get-Service $n; if($cur.Status -ne 'Stopped'){Stop-Service $n -ErrorAction Stop}; Set-Service $n -StartupType Disabled; $msg=\"$n отключена; исходные настройки сохранены\" } elseif($m -eq 'auto'){Set-Service $n -StartupType Automatic; if((Get-Service $n).Status -ne 'Running'){Start-Service $n}; $msg=\"$n запущена в режиме Automatic\"} else {Set-Service $n -StartupType Manual; if((Get-Service $n).Status -ne 'Running'){Start-Service $n}; $msg=\"$n запущена в режиме Manual\"} }",
+    "$v=Get-CimInstance Win32_Service -Filter \"Name='$n'\"; [pscustomobject]@{ok=$true;output=$msg;Name=$n;Status=[string]$v.State;StartType=[string]$v.StartMode} | ConvertTo-Json -Compress | Set-Content -LiteralPath $rp -Encoding UTF8"
+  ].join('\r\n').replace('${CFG}',cfg);
+  try {
+    fs.writeFileSync(scriptFile,script,'utf8');
+    const q = (v) => "'" + String(v).replace(/'/g,"''") + "'";
+    const arg = '-NoProfile -ExecutionPolicy Bypass -File ' + q(scriptFile);
+    const outer = 'try{$p=Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList ' + q(arg) + '; if($p.ExitCode -ne 0){throw "Elevated process failed"}; Get-Content -LiteralPath ' + q(resultFile) + ' -Raw}catch{[Console]::Error.WriteLine($_.Exception.Message);exit 1}';
+    const r = await runPS(outer,180000);
+    if(!r.ok) return {ok:false,output:/cancel|отмен/i.test(r.output)?'Запрос UAC отменён; служба не изменена.':'Windows отказала в изменении службы. Нужны учётные данные администратора. '+r.output};
+    return JSON.parse(r.output.replace(/^\uFEFF/,'').trim());
+  } catch(e) { return {ok:false,output:'Ошибка службы: '+e.message}; }
+  finally { try{fs.rmSync(tmp,{recursive:true,force:true});}catch{} }
+});
 
 // ---------- Game detection & priority ----------
 const KNOWN_GAMES = ['cs2.exe','csgo.exe','valorant.exe','fortniteclient-win64-shipping.exe','apex_legends.exe','r5apex.exe','rocketleague.exe','dota2.exe','leagueoflegends.exe','gta5.exe','redm.exe','fivem.exe','cyberpunk2077.exe','witcher3.exe','baldursgate3.exe','eldenring.exe','callofduty.exe','mw2.exe','warzone.exe','overwatch.exe','ow2.exe','pubg.exe','tslgame.exe','deadbydaylight-win64-shipping.exe','rustclient.exe','arma3.exe','dayz.exe','steam.exe'];
