@@ -34,8 +34,18 @@ foreach ($x in $spec) {
 ConvertTo-Json -InputObject @($items) -Compress -Depth 6`;
   const r = await runPS(ps, 15000);
   if (!r.ok) return r;
-  try { return { ok: true, snapshot: JSON.parse(r.output) }; }
-  catch { return { ok: false, output: 'Не удалось разобрать снимок исходных значений: ' + r.output }; }
+  try {
+    const snapshot = JSON.parse(r.output);
+    const valid = Array.isArray(snapshot) && snapshot.length === spec.length && snapshot.every((item, index) =>
+      item && item.path === spec[index].path && item.name === spec[index].name &&
+      typeof item.keyExists === 'boolean' && typeof item.exists === 'boolean' &&
+      (item.exists
+        ? item.kind === spec[index].type && (item.kind === 'DWord' ? Number.isInteger(item.value) : typeof item.value === 'string')
+        : item.kind === null && item.value === null)
+    );
+    if (!valid) return { ok: false, output: 'Исходный тип или структура одного из значений не совпадает с ожидаемой схемой. Изменения не применены.' };
+    return { ok: true, snapshot };
+  } catch { return { ok: false, output: 'Не удалось разобрать снимок исходных значений: ' + r.output }; }
 }
 async function restoreTweakSnapshot(id, snapshot) {
   const expected = SAFE_REGISTRY_TWEAKS[id];
