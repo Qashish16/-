@@ -335,7 +335,7 @@ ipcMain.handle('services:set', async (_event, name, mode) => {
   try {
     fs.writeFileSync(scriptFile,script,'utf8');
     const q = (v) => "'" + String(v).replace(/'/g,"''") + "'";
-    const arg = '-NoProfile -ExecutionPolicy Bypass -File ' + q(scriptFile);
+    const arg = '-NoProfile -ExecutionPolicy Bypass -File "' + scriptFile + '"';
     const outer = 'try{$p=Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList ' + q(arg) + '; if($p.ExitCode -ne 0){throw "Elevated process failed"}; Get-Content -LiteralPath ' + q(resultFile) + ' -Raw}catch{[Console]::Error.WriteLine($_.Exception.Message);exit 1}';
     const r = await runPS(outer,180000);
     if(!r.ok) return {ok:false,output:/cancel|отмен/i.test(r.output)?'Запрос UAC отменён; служба не изменена.':'Windows отказала в изменении службы. Нужны учётные данные администратора. '+r.output};
