@@ -19,8 +19,12 @@ async function captureTweakSnapshot(id) {
   const encoded = Buffer.from(JSON.stringify(spec), 'utf8').toString('base64');
   const ps = `$spec = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
 $items = @()
+$hive = [Microsoft.Win32.Registry]::CurrentUser
 foreach ($x in $spec) {
-  $key = Get-Item -LiteralPath $x.path -ErrorAction SilentlyContinue
+  if (-not ([string]$x.path).StartsWith('HKCU:\\')) { throw 'Snapshot path outside HKCU is blocked' }
+  $sub = ([string]$x.path).Substring(6)
+  $key = $hive.OpenSubKey($sub, $false)
+  $keyExists = $null -ne $key
   $exists = $false; $value = $null; $kind = $null
   if ($key) {
     try {
@@ -28,8 +32,9 @@ foreach ($x in $spec) {
       $value = $key.GetValue([string]$x.name)
       $exists = $true
     } catch {}
+    finally { $key.Close() }
   }
-  $items += [pscustomobject]@{ path=[string]$x.path; name=[string]$x.name; keyExists=[bool]($null -ne $key); exists=$exists; kind=$kind; value=$value }
+  $items += [pscustomobject]@{ path=[string]$x.path; name=[string]$x.name; keyExists=$keyExists; exists=$exists; kind=$kind; value=$value }
 }
 ConvertTo-Json -InputObject @($items) -Compress -Depth 6`;
   const r = await runPS(ps, 15000);
@@ -54,18 +59,32 @@ async function restoreTweakSnapshot(id, snapshot) {
   if (!valid) return { ok: false, output: 'Снимок содержит недопустимые параметры. Восстановление заблокировано.' };
   const encoded = Buffer.from(JSON.stringify(snapshot), 'utf8').toString('base64');
   const ps = `$items = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
+$hive = [Microsoft.Win32.Registry]::CurrentUser
 foreach ($x in $items) {
+  $sub = ([string]$x.path).Substring(6)
+  $key = $hive.OpenSubKey($sub, $true)
   if ($x.exists) {
-    New-Item -Path $x.path -Force | Out-Null
-    New-ItemProperty -LiteralPath $x.path -Name $x.name -Value $x.value -PropertyType $x.kind -Force -ErrorAction Stop | Out-Null
-  } else {
-    Remove-ItemProperty -LiteralPath $x.path -Name $x.name -ErrorAction SilentlyContinue
+    if (-not $key) { $key = $hive.CreateSubKey($sub) }
+    $kind = [Enum]::Parse([Microsoft.Win32.RegistryValueKind], [string]$x.kind)
+    $key.SetValue([string]$x.name, $x.value, $kind)
+  } elseif ($key) {
+    $key.DeleteValue([string]$x.name, $false)
   }
+  if ($key) { $key.Close() }
 }
 $items | Where-Object { -not $_.keyExists } | Select-Object -ExpandProperty path -Unique | ForEach-Object {
-  $k = Get-Item -LiteralPath $_ -ErrorAction SilentlyContinue
-  if ($k -and @($k.GetValueNames()).Count -eq 0 -and @(Get-ChildItem -LiteralPath $_ -ErrorAction SilentlyContinue).Count -eq 0) {
-    Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue
+  $sub = ([string]$_).Substring(6)
+  $k = $hive.OpenSubKey($sub, $true)
+  if ($k) {
+    $empty = @($k.GetValueNames()).Count -eq 0 -and @($k.GetSubKeyNames()).Count -eq 0
+    $k.Close()
+    if ($empty) {
+      $split = $sub.LastIndexOf('\\')
+      if ($split -gt 0) {
+        $parent = $hive.OpenSubKey($sub.Substring(0, $split), $true)
+        if ($parent) { $parent.DeleteSubKey($sub.Substring($split + 1), $false); $parent.Close() }
+      } else { $hive.DeleteSubKey($sub, $false) }
+    }
   }
 }
 Write-Output 'Исходные значения реестра восстановлены'`;
