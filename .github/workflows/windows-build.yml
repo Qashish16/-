@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nova-windows-${{ github.event.pull_request.number || github.ref }}
+  group: boost-pro-windows-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
