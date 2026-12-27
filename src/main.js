@@ -64,12 +64,7 @@ const demoAPI = {
   async cleanRam() { await wait(100); return { ok: false, output: '[СИМУЛЯЦИЯ] Принудительная очистка RAM отключена: она может вызвать микрофризы.' }; },
   async cleanTemp() { await wait(300); return { ok: true, output: '[СИМУЛЯЦИЯ] Веб-превью: реальная очистка не выполняется.' }; },
   async listServices() { await wait(300); return demoState.services.map(s => ({ ...s })); },
-  async setService(name, mode) {
-    await wait(500);
-    const s = demoState.services.find(x => x.Name === name);
-    if (s) { s.StartType = mode === 'disabled' ? 'Disabled' : (mode === 'auto' ? 'Automatic' : 'Manual'); s.Status = mode === 'disabled' ? 'Stopped' : 'Running'; }
-    return { ok: true, output: `[СИМУЛЯЦИЯ] Служба ${name}: start=${mode}` };
-  },
+  async setService(name, mode) { await wait(200); return { ok: false, output: 'Веб-превью не меняет службы Windows. Запустите BOOST PRO для Windows.' }; },
   async detectGames() {
     await wait(400);
     const games = [{ name: 'Counter-Strike 2', pid: 13337, exe: 'cs2.exe', path: 'C:\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe' }];
@@ -448,9 +443,9 @@ function pageServices() {
         const startPill = disabled ? '<span class="pill dis">ОТКЛЮЧЕНА</span>' : s.StartType === 'Automatic' ? '<span class="pill auto">АВТО</span>' : '<span class="pill man">ВРУЧНУЮ</span>';
         return `<tr><td><b>${esc(s.Name)}</b><div style="color:var(--muted);font-size:11.5px">${esc(s.Display || '')}</div></td>
         <td>${running ? '<span class="pill run">● РАБОТАЕТ</span>' : '<span class="pill stop">ОСТАНОВЛЕНА</span>'}</td><td>${startPill}</td>
-        <td style="text-align:right;white-space:nowrap">${disabled ? `<button class="btn sm" data-svc-enable="${esc(s.Name)}">Включить (авто)</button>` : `<button class="btn sm danger" data-svc-disable="${esc(s.Name)}">Отключить</button>`}</td></tr>`;
+        <td style="text-align:right;white-space:nowrap">${disabled ? `<button class="btn sm" data-svc-enable="${esc(s.Name)}">Включить (авто)</button>` : `<button class="btn sm danger" data-svc-disable="${esc(s.Name)}">Отключить</button>`} ${s.HasSnapshot ? `<button class="btn sm" data-svc-restore="${esc(s.Name)}">Вернуть исходное</button>` : ''}</td></tr>`;
       }).join('');
-  return `${topbarHTML('Службы <span>Windows</span>', 'Живой список служб вашего ПК (Win32_Service). Отключение останавливает службу и ставит StartType=Disabled.')}
+  return `${topbarHTML('Службы <span>Windows</span>', 'Живой список служб Windows. Изменения запрашивают UAC и требуют учётную запись администратора. Перед изменением сохраняются исходный тип запуска, состояние и DelayedAutoStart; для каждой изменённой службы доступно восстановление.')}
   <div class="card" style="padding:6px 10px"><table><thead><tr><th>СЛУЖБА</th><th>СОСТОЯНИЕ</th><th>ЗАПУСК</th><th style="text-align:right">ДЕЙСТВИЕ</th></tr></thead><tbody>${rows}</tbody></table></div>
   <p class="hint" style="margin-top:12px;color:var(--muted);font-size:12px;line-height:1.6">В карточках раздела «Службы Windows» (слева в меню) те же действия доступны быстрыми переключателями наравне с остальными твиками.</p>`;
 }
@@ -545,7 +540,8 @@ function bindPageActions() {
     if (key === 'autoGameMode' && next) detectGamesUI();
   });
   $$('[data-svc-disable]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcDisable, 'disabled'));
-  $$('[data-svc-enable]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcEnable, 'auto'));
+  $('[data-svc-enable]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcEnable, 'auto'));
+  $('[data-svc-restore]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcRestore, 'restore'));
   $$('[data-accent-pick]').forEach(el => el.onclick = () => {
     state.accent = el.dataset.accentPick;
     document.body.dataset.accent = state.accent;
