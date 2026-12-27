@@ -25,7 +25,7 @@ foreach ($x in $spec) {
   if ($key) {
     try {
       $kind = $key.GetValueKind([string]$x.name).ToString()
-      $value = $key.GetValue([string]$x.name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      $value = $key.GetValue([string]$x.name)
       $exists = $true
     } catch {}
   }
