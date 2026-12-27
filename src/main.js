@@ -107,12 +107,12 @@ function persistUI() {
 }
 
 const CATEGORIES = {
-  power:    { icon: '⚡',  title: 'Питание и CPU',        desc: 'Планы электропитания, турбо-буст, парковка ядер и троттлинг. Разблокируем процессор для игр.' },
-  gpu:      { icon: '🎮',  title: 'GPU и Дисплей',        desc: 'Аппаратное ускорение GPU, Game DVR, приоритеты MMCSS и фикс мерцания MPO.' },
-  network:  { icon: '🌐',  title: 'Сеть и Пинг',          desc: 'Nagle off, снятие троттлинга, тюнинг TCP и быстрый DNS — пакеты идут без задержек.' },
+  power:    { icon: '⚡',  title: 'Питание и CPU',        desc: 'Параметры питания и процессора временно заблокированы до аудита точного отката.' },
+  gpu:      { icon: '🎮',  title: 'GPU и Дисплей',        desc: 'Доступны только отдельные пользовательские параметры Game Mode и Game Bar. Драйверные и системные твики заблокированы.' },
+  network:  { icon: '🌐',  title: 'Сеть и Пинг',          desc: 'Сетевые изменения заблокированы до аудита. Настройка DNS/TCP не гарантирует снижения игрового ping.' },
   system:   { icon: '⚙️', title: 'Система Windows',      desc: 'Мышь без акселерации, телеметрия, таймер, визуальные эффекты и прочий мусор, который мешает играм.' },
-  services: { icon: '🧩',  title: 'Службы Windows',       desc: 'Отключаем службы, которые не нужны геймеру. Каждая настройка откатывается в один клик.' },
-  ram:      { icon: '💾',  title: 'RAM и Очистка',        desc: 'Очистка Standby Memory, сжатие памяти и авто-чистка по расписанию — как в ISLC.' },
+  services: { icon: '🧩',  title: 'Службы Windows',       desc: 'Изменение служб временно заблокировано до реализации точного сохранения их типа запуска и состояния.' },
+  ram:      { icon: '💾',  title: 'RAM и Очистка',        desc: 'Принудительная очистка Standby и рабочих наборов отключена: она может вызывать микрофризы.' },
 };
 const STATIC_PAGES = [
   { id: 'dashboard', icon: '📊', title: 'Дашборд' },
@@ -316,7 +316,7 @@ function buildShell() {
         <p id="side-sys">Загрузка информации о системе…</p>
       </div>
       <div class="side-card" style="margin-top:12px">
-        <h4>Индекс оптимизации</h4>
+        <h4>Применённые настройки</h4>
         <div class="bar" style="margin-top:8px"><i id="side-score-bar" style="width:0%"></i></div>
         <p style="margin-top:8px"><b id="side-score" style="color:#fff;font-size:15px">0%</b> · <span id="side-score-cnt">0/${TWEAKS.length}</span> твиков активно</p>
       </div>
@@ -399,7 +399,7 @@ function pageDashboard() {
   const profiles = Object.entries(tweaksData.profiles);
   return `
   ${!IS_ELECTRON ? `<div class="banner"><span style="font-size:18px">👋</span><span><b>Это веб-превью интерфейса.</b> Веб-превью показывает только интерфейс. В текущей Windows-версии доступны лишь отмеченные твики с индивидуальным точным откатом; остальные заблокированы до завершения аудита.</span></div>` : ''}
-  ${topbarHTML('NOVA <span>FPS</span> Optimizer', 'Максимум FPS, минимальный пинг и никакой магии: только реальные настройки Windows.')}
+  ${topbarHTML('NOVA <span>FPS</span> Optimizer', 'Проверяемые настройки Windows с индивидуальным сохранением и точным откатом.')}
   <div class="grid g-stats">
     <div class="card stat-card"><div class="lab">ПРОЦЕССОР <span class="pulse-dot"></span></div><div class="val"><span data-stat="cpu">–</span><small>%</small></div><div class="bar"><i data-bar="cpu" style="width:0%"></i></div><div class="foot" data-stat="cpuName">Загрузка CPU в реальном времени</div></div>
     <div class="card stat-card"><div class="lab">ВИДЕОКАРТА <span class="pulse-dot"></span></div><div class="val"><span data-stat="gpu">–</span><small>%</small></div><div class="bar"><i data-bar="gpu" style="width:0%"></i></div><div class="foot" data-stat="gpuName">GPU</div></div>
@@ -409,7 +409,7 @@ function pageDashboard() {
   <div class="grid g-main">
     <div class="card"><div style="display:flex;align-items:center;gap:14px"><h3>Монитор в реальном времени</h3><span style="flex:1"></span><div class="chart-legend"><span><i style="background:var(--accent)"></i>CPU</span><span><i style="background:var(--accent2)"></i>GPU</span><span><i style="background:var(--accent3)"></i>RAM</span></div><span class="pulse-dot"></span></div>
       <canvas id="chart" class="chart"></canvas><div class="hint">Опрос системы каждую секунду: CPU (счётчики Windows), GPU (nvidia-smi / WMI), RAM (Win32_OperatingSystem).</div></div>
-    <div class="card"><h3>Индекс оптимизации</h3><p class="hint">Сколько игровых настроек уже применено к вашему ПК.</p>
+    <div class="card"><h3>Применённые настройки</h3><p class="hint">Доля доступных настроек, включённых в приложении. Это не показатель FPS или input lag.</p>
       <div class="score-wrap" style="margin-top:14px">
         <div class="ring"><svg width="118" height="118"><circle cx="59" cy="59" r="50" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="10"/><circle id="score-circle" cx="59" cy="59" r="50" fill="none" stroke="url(#grad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)"/><defs><linearGradient id="grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" style="stop-color:var(--accent)"/><stop offset="100%" style="stop-color:var(--accent2)"/></linearGradient></defs></svg><div class="num"><div><b id="score-num">0</b><br><span>ИЗ 100</span></div></div></div>
         <div><b id="score-gain" style="font-size:15px">Начните с профиля ULTRA</b><p class="hint" id="score-cnt2">${enabledCount()} из ${TWEAKS.length} твиков активно</p><button class="btn primary sm" data-action="ultra" style="margin-top:10px">⚡ Применить всё</button></div>
