@@ -1,9 +1,8 @@
-/* NOVA FPS Optimizer — Electron main process (Windows)
- * All tweaks are REAL: they execute PowerShell against the registry,
- * power plans (powercfg), services (sc.exe) and BCD.
- * The app manifest requests Administrator rights (see electron-builder config). */
+/* NOVA FPS Optimizer — Electron main process (Windows).
+ * Only allowlisted HKCU tweaks with per-machine snapshots can currently be applied.
+ * Other system, network, service and BCD changes remain blocked pending audit. */
 const { app, BrowserWindow, ipcMain, dialog, shell, powerMonitor } = require('electron');
-const { execFile, exec } = require('child_process');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -13,7 +12,6 @@ const TWEAKS = Object.fromEntries(tweaksData.tweaks.map(t => [t.id, t]));
 // Only these per-user registry tweaks have exact, per-machine snapshots and restores.
 const SAFE_REGISTRY_TWEAKS = require('./tweak-snapshot-spec.cjs');
 const snapshotPath = (id) => path.join(app.getPath('userData'), 'tweak-snapshots', id + '.json');
-function psQuote(value) { return "'" + String(value).replace(/'/g, "''") + "'"; }
 async function captureTweakSnapshot(id) {
   const spec = SAFE_REGISTRY_TWEAKS[id];
   if (!spec) return { ok: false, output: 'Твик не прошёл аудит точного отката.' };
@@ -41,7 +39,7 @@ ConvertTo-Json -InputObject @($items) -Compress -Depth 6`;
 async function restoreTweakSnapshot(id, snapshot) {
   const expected = SAFE_REGISTRY_TWEAKS[id];
   if (!expected || !Array.isArray(snapshot) || snapshot.length !== expected.length) return { ok: false, output: 'Снимок отката повреждён или не соответствует твикy.' };
-  const valid = snapshot.every((item, index) => item && item.path === expected[index].path && item.name === expected[index].name && ['String','DWord'].includes(item.kind) && typeof item.exists === 'boolean' && typeof item.keyExists === 'boolean');
+  const valid = snapshot.every((item, index) => item && item.path === expected[index].path && item.name === expected[index].name && typeof item.exists === 'boolean' && typeof item.keyExists === 'boolean' && (item.exists ? item.kind === expected[index].type : item.kind === null));
   if (!valid) return { ok: false, output: 'Снимок содержит недопустимые параметры. Восстановление заблокировано.' };
   const encoded = Buffer.from(JSON.stringify(snapshot), 'utf8').toString('base64');
   const ps = `$items = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
