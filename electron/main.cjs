@@ -26,7 +26,7 @@ function saveConfig(cfg) {
 // ---------- PowerShell runner ----------
 function runPS(command, timeoutMs = 45000) {
   return new Promise((resolve) => {
-    const wrapped = `$ErrorActionPreference='Continue'; ${command}`;
+    const wrapped = `$ErrorActionPreference='Stop'; try { ${command}; if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } catch { [Console]::Error.WriteLine($_); exit 1 }`;
     execFile('powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', wrapped],
       { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
@@ -74,7 +74,7 @@ ipcMain.on('win:close', () => win && win.close());
 ipcMain.handle('tweak:apply', async (_e, id) => {
   const t = TWEAKS[id];
   if (!t) return { ok: false, output: 'Unknown tweak: ' + id };
-  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = true; saveConfig(c); startWatchers(); return { ok: true, output: 'Standby auto-clean enabled (scheduler)' }; }
+  if (id === 'standby-auto-clean') return { ok: false, output: 'Автоочистка Standby отключена: периодическая очистка памяти не является FPS-твиком и может вызывать статтеры.' };
   const r = await runPS(t.apply);
   return r;
 });
@@ -82,7 +82,7 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
 ipcMain.handle('tweak:revert', async (_e, id) => {
   const t = TWEAKS[id];
   if (!t) return { ok: false, output: 'Unknown tweak: ' + id };
-  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = false; saveConfig(c); return { ok: true, output: 'Standby auto-clean disabled' }; }
+  if (id === 'standby-auto-clean') { const c = loadConfig(); c.standbyAutoClean = false; saveConfig(c); return { ok: true, output: 'Автоочистка Standby выключена' }; }
   const r = await runPS(t.revert);
   return r;
 });
@@ -169,29 +169,16 @@ Write-Output $dir`;
 });
 
 // ---------- Cleaning ----------
-ipcMain.handle('clean:ram', async () => {
-  const ps = `
-Add-Type -TypeDefinition @"
-using System; using System.Runtime.InteropServices;
-public class Mem {
-  [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int c, IntPtr p, int l);
-  public static void PurgeStandby(){ IntPtr p = Marshal.AllocHGlobal(8); Marshal.WriteInt64(p, 3); NtSetSystemInformation(80, p, 8); Marshal.FreeHGlobal(p); }
-}
-"@
-try { [Mem]::PurgeStandby() } catch {}
-Get-Process | Where-Object { $_.WorkingSet64 -gt 50MB } | ForEach-Object { try { $_.MinWorkingSet = 1MB } catch {} }
-[GC]::Collect(); Write-Output 'Standby list purged, working sets trimmed'`;
-  return runPS(ps, 30000);
-});
+ipcMain.handle('clean:ram', async () => ({
+  ok: false,
+  output: 'Принудительная очистка Standby/Working Set отключена: Windows управляет памятью самостоятельно. Принудительное вытеснение рабочих наборов может вызвать повторную загрузку данных и микрофризы.'
+}));
 
 ipcMain.handle('clean:temp', async () => {
   const ps = `
 $paths = @($env:TEMP, 'C:\\Windows\\Temp', "$env:LOCALAPPDATA\\Microsoft\\Windows\\INetCache")
 foreach($p in $paths){ if(Test-Path $p){ Get-ChildItem $p -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } }
-$shader = @("$env:LOCALAPPDATA\\NVIDIA\\DXCache", "$env:LOCALAPPDATA\\D3DSCache", "$env:LOCALAPPDATA\\AMD\\DxCache")
-foreach($p in $shader){ if(Test-Path $p){ Remove-Item "$p\\*" -Recurse -Force -ErrorAction SilentlyContinue } }
-Clear-DnsClientCache; ipconfig /flushdns | Out-Null
-Write-Output 'Temp, shader cache and DNS cleaned'`;
+Write-Output 'Temporary files cleaned; shader caches and DNS settings were left untouched'`;
   return runPS(ps, 90000);
 });
 
@@ -206,8 +193,12 @@ $names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s
 });
 
 ipcMain.handle('services:set', async (_e, name, mode) => {
-  // mode: 'disabled' | 'auto' | 'demand'
-  const safe = String(name).replace(/[^A-Za-z0-9_.-]/g, '');
+  // Strict allowlist: renderer input must never become an arbitrary service command.
+  const allowed = new Set(['SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc']);
+  if (!allowed.has(String(name)) || !['disabled','auto','demand'].includes(String(mode))) {
+    return { ok: false, output: 'Недопустимая служба или режим запуска.' };
+  }
+  const safe = String(name);
   const ps = mode === 'disabled'
     ? `sc.exe config ${safe} start= disabled; net stop ${safe} /y; Write-Output '${safe} disabled'`
     : `sc.exe config ${safe} start= ${mode}; net start ${safe}; Write-Output '${safe} start=${mode}'`;
@@ -236,7 +227,7 @@ async function detectGames() {
 ipcMain.handle('games:detect', async () => detectGames());
 
 ipcMain.handle('games:boost', async (_e, pid) => {
-  const ps = `$p=Get-Process -Id ${parseInt(pid, 10)} -ErrorAction SilentlyContinue; if($p){ $p.PriorityClass='High'; try{$p.ProcessorAffinity=[IntPtr]::new([math]::Pow(2,[System.Environment]::ProcessorCount)-1)}catch{}; Write-Output "Boosted $($p.ProcessName)" }`;
+  const ps = `$p=Get-Process -Id ${parseInt(pid, 10)} -ErrorAction SilentlyContinue; if($p){ $p.PriorityClass='AboveNormal'; Write-Output "Priority set to AboveNormal for $($p.ProcessName); affinity unchanged" }`;
   return runPS(ps, 20000);
 });
 
@@ -269,7 +260,7 @@ function startWatchers() {
         if (win) win.webContents.send('games:changed', games);
         if (games.length && cfg.autoBoost) {
           for (const g of games) {
-            const ps = `$p=Get-Process -Id ${g.pid} -ErrorAction SilentlyContinue; if($p -and $p.PriorityClass -ne 'High'){ $p.PriorityClass='High'; Write-Output 'boosted' }`;
+            const ps = `$p=Get-Process -Id ${g.pid} -ErrorAction SilentlyContinue; if($p -and $p.PriorityClass -ne 'AboveNormal'){ $p.PriorityClass='AboveNormal'; Write-Output 'boosted' }`;
             const r = await runPS(ps, 10000);
             if (r.output.includes('boosted') && win) win.webContents.send('log', `[Игра] ${g.name} — приоритет повышен до High`);
           }
@@ -278,13 +269,7 @@ function startWatchers() {
     }, 3000);
   }
 
-  if (cfg.standbyAutoClean) {
-    const everyMin = Math.max(1, cfg.standbyIntervalMin || 5);
-    ramTimer = setInterval(async () => {
-      const r = await runPS(`Add-Type -TypeDefinition "using System; using System.Runtime.InteropServices; public class M2 { [DllImport(\\"ntdll.dll\\")] public static extern int NtSetSystemInformation(int c, IntPtr p, int l); public static void P(){ var h=Marshal.AllocHGlobal(8); Marshal.WriteInt64(h,3); NtSetSystemInformation(80,h,8); Marshal.FreeHGlobal(h); } }"; try{[M2]::P()}catch{}; Write-Output 'Standby cleaned (auto)'`, 20000);
-      if (win) win.webContents.send('log', `[RAM] ${r.output || 'Standby очищен автоматически'}`);
-    }, everyMin * 60 * 1000);
-  }
+  // Standby-list auto-cleaning was removed because it can increase stutter.
 }
 
 app.whenReady().then(createWindow);
