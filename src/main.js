@@ -218,8 +218,8 @@ function refreshSwitch(id) {
 async function toggleTweak(id) {
   const t = TWEAK_BY_ID[id];
   const next = !state.enabled[id];
-  if (next && t.risk === 'advanced') {
-    const ok = await confirmModal('Продвинутый твик', `«${esc(t.title)}» меняет низкоуровневые параметры системы. Это рабочий игровой твик, но после его включения рекомендуется перезагрузка. Убедитесь, что у вас есть точка восстановления.`, 'Включить всё равно', true);
+  if (next && ['medium','advanced'].includes(t.risk)) {
+    const ok = await confirmModal('Продвинутый твик', `«${esc(t.title)}» меняет системные параметры с потенциальными побочными эффектами. Создайте точку восстановления и применяйте только при необходимости.`, 'Включить всё равно', true);
     if (!ok) return;
   }
   const r = await applyCore(id, next);
@@ -467,12 +467,12 @@ function pageServices() {
 }
 function pageRam() {
   const ramTweaks = TWEAKS.filter(t => t.category === 'ram');
-  return `${topbarHTML('RAM и <span>Очистка</span>', 'Standby Memory — главный источник микрофризов на Windows. Чистим по кнопке или автоматически, как ISLC.')}
+  return `${topbarHTML('RAM и <span>Очистка</span>', 'Windows самостоятельно управляет Standby Memory. Принудительная очистка отключена, чтобы не провоцировать повторную загрузку данных и статтеры.')}
   <div class="grid" style="grid-template-columns:1fr 1fr">
     <div class="card"><h3>Оперативная память</h3><p class="hint">Занято <b style="color:#fff"><span data-stat="ramUsed">–</span> ГБ</b> из <span data-stat="ramTotal">–</span> ГБ · свободно <span data-stat="ramFree">–</span> ГБ</p>
       <div class="bar" style="height:12px;margin:16px 0"><i data-bar="ram" style="width:0%"></i></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" data-action="clean-ram">🧹 Очистить RAM сейчас</button><button class="btn" data-action="clean-temp">🗑️ Temp + кэш шейдеров</button></div>
-      <p class="hint" style="margin-top:12px">Очистка: NtSetSystemInformation(PurgeStandbyList) + MinWorkingSet для тяжёлых процессов + сброс DNS и кэша шейдеров.</p></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" data-action="clean-ram">Очистка RAM отключена</button><button class="btn" data-action="clean-temp">🗑️ Временные файлы</button></div>
+      <p class="hint" style="margin-top:12px">Принудительное вытеснение Standby/Working Set и удаление кэша шейдеров отключены.</p></div>
     <div class="card"><h3>Авто-очистка Standby</h3>
       ${ramTweaks.map(t => `<div class="rowline"><div class="grow"><b>${esc(t.title)}</b><p>${esc(t.desc)}</p></div><button class="switch ${state.enabled[t.id] ? 'on' : ''}" data-toggle="${t.id}"></button></div>`).join('')}
       <div class="rowline"><div class="grow"><b>Интервал авто-очистки</b><p>Как часто фоновая задача будет очищать Standby Memory</p></div>
@@ -484,12 +484,12 @@ function pageRam() {
 function pageGaming() {
   const cfg = state.config;
   const gamesHtml = state.games.length
-    ? state.games.map(g => `<div class="game-chip"><span class="gicon">🎮</span><span style="flex:1"><b>${esc(g.name)}</b><div style="color:var(--muted);font-size:11.5px">${esc(g.exe || '')} · PID ${esc(g.pid)} · ${esc(g.path || '')}</div></span><button class="btn sm primary" data-action="boost" data-pid="${esc(g.pid)}">⚡ Приоритет High</button></div>`).join('')
+    ? state.games.map(g => `<div class="game-chip"><span class="gicon">🎮</span><span style="flex:1"><b>${esc(g.name)}</b><div style="color:var(--muted);font-size:11.5px">${esc(g.exe || '')} · PID ${esc(g.pid)} · ${esc(g.path || '')}</div></span><button class="btn sm primary" data-action="boost" data-pid="${esc(g.pid)}">⚡ AboveNormal</button></div>`).join('')
     : `<div class="empty"><div class="big">🎮</div>Игры не обнаружены. Запустите игру и нажмите «Сканировать», либо добавьте свой .exe ниже.</div>`;
   return `${topbarHTML('Игровой <span>режим</span>', 'Автодетект запущенных игр: приоритет High, все ядра CPU и никаких обновлений поверх матча.')}
   <div class="card" style="margin-bottom:16px"><h3>Автоматика при запуске игры</h3>
     <div class="rowline"><div class="grow"><b>Следить за играми</b><p>Опрос процессов каждые 3 секунды (known games: CS2, Valorant, Fortnite, Apex, GTA V, Dota 2… + ваши .exe)</p></div><button class="switch ${cfg.autoGameMode ? 'on' : ''}" data-config-toggle="autoGameMode"></button></div>
-    <div class="rowline"><div class="grow"><b>Авто-приоритет High</b><p>При обнаружении игры автоматически повысить приоритет процесса и раздать все ядра</p></div><button class="switch ${cfg.autoBoost ? 'on' : ''}" data-config-toggle="autoBoost"></button></div>
+    <div class="rowline"><div class="grow"><b>Авто-приоритет AboveNormal</b><p>При обнаружении игры установить приоритет AboveNormal; affinity CPU не меняется</p></div><button class="switch ${cfg.autoBoost ? 'on' : ''}" data-config-toggle="autoBoost"></button></div>
     <div class="rowline"><div class="grow"><b>Добавить свою игру</b><p>Укажите имя .exe файла игры — она попадёт в список автодетекта</p></div>
       <div style="display:flex;gap:8px"><input class="txt" style="width:210px" id="manual-exe" placeholder="например, MyGame.exe"><button class="btn sm" data-action="add-manual">Добавить</button><button class="btn sm" data-action="add-file">Выбрать .exe…</button></div></div>
   </div>
