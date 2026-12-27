@@ -39,7 +39,10 @@ ConvertTo-Json -InputObject @($items) -Compress -Depth 6`;
   catch { return { ok: false, output: 'Не удалось разобрать снимок исходных значений: ' + r.output }; }
 }
 async function restoreTweakSnapshot(id, snapshot) {
-  if (!SAFE_REGISTRY_TWEAKS[id] || !Array.isArray(snapshot)) return { ok: false, output: 'Снимок отката повреждён или не соответствует твикy.' };
+  const expected = SAFE_REGISTRY_TWEAKS[id];
+  if (!expected || !Array.isArray(snapshot) || snapshot.length !== expected.length) return { ok: false, output: 'Снимок отката повреждён или не соответствует твикy.' };
+  const valid = snapshot.every((item, index) => item && item.path === expected[index].path && item.name === expected[index].name && ['String','DWord'].includes(item.kind) && typeof item.exists === 'boolean' && typeof item.keyExists === 'boolean');
+  if (!valid) return { ok: false, output: 'Снимок содержит недопустимые параметры. Восстановление заблокировано.' };
   const encoded = Buffer.from(JSON.stringify(snapshot), 'utf8').toString('base64');
   const ps = `$items = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')) | ConvertFrom-Json
 foreach ($x in $items) {
