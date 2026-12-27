@@ -1,4 +1,4 @@
-/* NOVA FPS Optimizer — Electron main process (Windows).
+/* BOOST PRO — Electron main process (Windows).
  * Only allowlisted HKCU tweaks with per-machine snapshots can currently be applied.
  * Other system, network, service and BCD changes remain blocked pending audit. */
 const { app, BrowserWindow, ipcMain, dialog, shell, powerMonitor } = require('electron');
@@ -8,6 +8,9 @@ const fs = require('fs');
 const os = require('os');
 
 const tweaksData = require('../shared/tweaks.json');
+// Keep existing user snapshots/configuration in the original data directory across the product rename.
+app.setName('BOOST PRO');
+app.setPath('userData', path.join(app.getPath('appData'), 'nova-fps-optimizer'));
 const TWEAKS = Object.fromEntries(tweaksData.tweaks.map(t => [t.id, t]));
 // Only these per-user registry tweaks have exact, per-machine snapshots and restores.
 const SAFE_REGISTRY_TWEAKS = require('./tweak-snapshot-spec.cjs');
@@ -107,7 +110,7 @@ function saveConfig(cfg) {
 // ---------- PowerShell runner ----------
 function runPS(command, timeoutMs = 45000) {
   return new Promise((resolve) => {
-    const wrapped = `$ErrorActionPreference='Stop'; try { ${command}; if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } catch { [Console]::Error.WriteLine($_); exit 1 }`;
+    const wrapped = `$ErrorActionPreference='Stop'; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = New-Object System.Text.UTF8Encoding($false); try { ${command}; if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } catch { [Console]::Error.WriteLine($_); exit 1 }`;
     execFile('powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', wrapped],
       { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
@@ -123,7 +126,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1340, height: 850, minWidth: 1080, minHeight: 680,
     frame: false, backgroundColor: '#07070d',
-    title: 'NOVA FPS Optimizer',
+    title: 'BOOST PRO',
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
