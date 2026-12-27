@@ -52,17 +52,18 @@
         }
       ],
       "icon": "build/icon.png",
-      "requestedExecutionLevel": "requireAdministrator",
+      "requestedExecutionLevel": "asInvoker",
       "artifactName": "BOOST-PRO-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": true,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "BOOST PRO",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "allowElevation": false
     },
     "portable": {
       "artifactName": "BOOST-PRO-Portable-${version}.${ext}"
