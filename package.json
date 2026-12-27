@@ -1,0 +1,51 @@
+{
+  "name": "nova-fps-optimizer",
+  "version": "1.0.0",
+  "description": "NOVA FPS Optimizer — оптимизатор Windows для игр: реальные твики реестра, питания, GPU, сети и служб в один клик.",
+  "main": "electron/main.cjs",
+  "author": "NOVA FPS",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "electron": "cross-env VITE_DEV_URL=http://localhost:5173 electron .",
+    "dev:desktop": "concurrently -k \"vite --port 5173\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_URL=http://localhost:5173 electron .\"",
+    "dist:win": "vite build && electron-builder --win --x64",
+    "dist:dir": "vite build && electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.0.7",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.novafps.optimizer",
+    "productName": "NOVA FPS Optimizer",
+    "copyright": "Copyright © 2026 NOVA FPS",
+    "directories": { "output": "release" },
+    "files": ["dist/**", "electron/**", "shared/**", "package.json"],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.png",
+      "requestedExecutionLevel": "requireAdministrator",
+      "artifactName": "NOVA-FPS-Optimizer-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NOVA FPS Optimizer",
+      "runAfterFinish": true
+    },
+    "portable": { "artifactName": "NOVA-FPS-Optimizer-Portable-${version}.${ext}" }
+  }
+}

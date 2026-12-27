@@ -1,0 +1,27 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('optimizerAPI', {
+  isElectron: true,
+  minimize: () => ipcRenderer.send('win:minimize'),
+  maximize: () => ipcRenderer.send('win:maximize'),
+  close: () => ipcRenderer.send('win:close'),
+  applyTweak: (id) => ipcRenderer.invoke('tweak:apply', id),
+  revertTweak: (id) => ipcRenderer.invoke('tweak:revert', id),
+  getTweakStates: () => ipcRenderer.invoke('tweak:states'),
+  getStats: () => ipcRenderer.invoke('stats:get'),
+  getSystemInfo: () => ipcRenderer.invoke('system:info'),
+  createRestorePoint: () => ipcRenderer.invoke('restore:create'),
+  backupRegistry: () => ipcRenderer.invoke('backup:registry'),
+  cleanRam: () => ipcRenderer.invoke('clean:ram'),
+  cleanTemp: () => ipcRenderer.invoke('clean:temp'),
+  listServices: () => ipcRenderer.invoke('services:list'),
+  setService: (name, mode) => ipcRenderer.invoke('services:set', name, mode),
+  detectGames: () => ipcRenderer.invoke('games:detect'),
+  boostGame: (pid) => ipcRenderer.invoke('games:boost', pid),
+  addGameExe: () => ipcRenderer.invoke('games:addExe'),
+  getConfig: () => ipcRenderer.invoke('config:get'),
+  setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
+  openFolder: (dir) => ipcRenderer.invoke('backup:openFolder', dir),
+  onLog: (cb) => ipcRenderer.on('log', (_e, msg) => cb(msg)),
+  onGames: (cb) => ipcRenderer.on('games:changed', (_e, games) => cb(games)),
+});
