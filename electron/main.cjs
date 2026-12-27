@@ -66,7 +66,8 @@ foreach ($x in $items) {
   if ($x.exists) {
     if (-not $key) { $key = $hive.CreateSubKey($sub) }
     $kind = [Enum]::Parse([Microsoft.Win32.RegistryValueKind], [string]$x.kind)
-    $key.SetValue([string]$x.name, $x.value, $kind)
+    $restoreValue = if ($kind -eq [Microsoft.Win32.RegistryValueKind]::DWord) { [int]$x.value } else { [string]$x.value }
+    $key.SetValue([string]$x.name, $restoreValue, $kind)
   } elseif ($key) {
     $key.DeleteValue([string]$x.name, $false)
   }
