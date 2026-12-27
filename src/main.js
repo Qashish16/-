@@ -374,11 +374,14 @@ function bindSearch() {
 }
 function tweakCard(t) {
   const on = !!state.enabled[t.id];
+  const ready = t.status === 'ready';
+  const control = ready
+    ? `<button class="switch ${on ? 'on' : ''} ${state.busyTweaks.has(t.id) ? 'busy' : ''}" data-toggle="${t.id}" title="${on ? 'Восстановить исходные настройки' : 'Применить настройку'}" aria-label="${on ? 'Откатить ' : 'Включить '}${esc(t.title)}"></button>`
+    : `<span class="tag advanced" title="${esc(t.statusReason || 'Твик ещё не прошёл аудит')}">НЕДОСТУПНО</span>`;
   return `<div class="tweak ${on ? 'on' : ''}" data-tweak-card="${t.id}">
-    <div class="trow"><h4>${esc(t.title)}</h4>
-      <button class="switch ${on ? 'on' : ''} ${state.busyTweaks.has(t.id) ? 'busy' : ''}" data-toggle="${t.id}" title="${on ? 'Откатить' : 'Применить'}"></button></div>
+    <div class="trow"><h4>${esc(t.title)}</h4>${control}</div>
     <p class="desc">${esc(t.desc)}</p>
-    <div class="meta">${riskTag(t.risk)}<span class="tag ${t.status === 'ready' ? 'live' : 'advanced'}">${t.status === 'ready' ? 'ТОЧНЫЙ ОТКАТ' : 'ВРЕМЕННО ЗАБЛОКИРОВАНО'}</span><span class="tag">+${t.weight || 5} очков</span><span class="applied-at">${on && state.appliedAt[t.id] ? 'Применён: ' + state.appliedAt[t.id] : ''}</span></div>
+    <div class="meta">${riskTag(t.risk)}<span class="tag ${ready ? 'live' : 'advanced'}">${ready ? 'ПРОВЕРЯЕТСЯ ПРИ ПРИМЕНЕНИИ' : 'ЗАБЛОКИРОВАНО ДО АУДИТА'}</span><span class="tag">+${t.weight || 5} очков</span><span class="applied-at">${on && state.appliedAt[t.id] ? 'Применён: ' + state.appliedAt[t.id] : ''}</span></div>
   </div>`;
 }
 function tweakGrid(list) {
@@ -432,7 +435,7 @@ function pageCategory(catId) {
 }
 function pageAll() {
   const list = filterTweaks(TWEAKS);
-  return `${topbarHTML('Все <span>твики</span>', `${TWEAKS.length} реальные настройки Windows: питание, GPU, сеть, система, службы и RAM. Переключатель применяет или откатывает настройку немедленно.`)}${tweakGrid(list)}`;
+  return `${topbarHTML('Все <span>твики</span>', `${TWEAKS.length} настроек в каталоге. Переключатели доступны только для функций, прошедших проверку применения и точного отката.`)}${tweakGrid(list)}`;
 }
 function pageServices() {
   const rows = state.services === null
@@ -440,7 +443,8 @@ function pageServices() {
     : state.services.map(s => {
         const disabled = s.StartType === 'Disabled';
         const running = s.Status === 'Running';
-        const startPill = disabled ? '<span class="pill dis">ОТКЛЮЧЕНА</span>' : s.StartType === 'Automatic' ? '<span class="pill auto">АВТО</span>' : '<span class="pill man">ВРУЧНУЮ</span>';
+        const automatic = ['Auto', 'Automatic'].includes(s.StartType);
+        const startPill = disabled ? '<span class="pill dis">ОТКЛЮЧЕНА</span>' : automatic ? '<span class="pill auto">АВТО</span>' : '<span class="pill man">ВРУЧНУЮ</span>';
         return `<tr><td><b>${esc(s.Name)}</b><div style="color:var(--muted);font-size:11.5px">${esc(s.Display || '')}</div></td>
         <td>${running ? '<span class="pill run">● РАБОТАЕТ</span>' : '<span class="pill stop">ОСТАНОВЛЕНА</span>'}</td><td>${startPill}</td>
         <td style="text-align:right;white-space:nowrap">${disabled ? `<button class="btn sm" data-svc-enable="${esc(s.Name)}">Включить (авто)</button>` : `<button class="btn sm danger" data-svc-disable="${esc(s.Name)}">Отключить</button>`} ${s.HasSnapshot ? `<button class="btn sm" data-svc-restore="${esc(s.Name)}">Вернуть исходное</button>` : ''}</td></tr>`;
@@ -634,7 +638,7 @@ async function importProfile(e) {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    const ids = (data.enabled || []).filter(id => TWEAK_BY_ID[id]);
+    const ids = [...new Set(data.enabled || [])].filter(id => TWEAK_BY_ID[id]?.status === 'ready');
     if (!ids.length) { toast('Пустой профиль', 'В файле нет известных твиков', 'err'); return; }
     toast('Импорт профиля', `Применяем твиков: ${ids.length}`);
     for (const id of ids) if (!state.enabled[id]) await applyCore(id, true);
@@ -653,9 +657,7 @@ async function setServiceUI(name, mode) {
   const r = await API.setService(name, mode);
   log(r.output || `${name} ${mode}`, r.ok ? 'ok' : 'err');
   toast(r.ok ? `Служба ${name}` : 'Ошибка службы', r.output || '', r.ok ? 'ok' : 'err');
-  // Reflect linked tweak if any
-  const link = { SysMain: 'svc-sysmain-off', WSearch: 'svc-search-off', Spooler: 'svc-spooler-off', XboxGipSvc: 'svc-xbox-off', MapsBroker: 'svc-maps-off' }[name];
-  if (link && r.ok) { state.enabled[link] = mode === 'disabled'; persistUI(); updateBadges(); }
+  // Service state is tracked by its own snapshot and service list, not by disabled registry-tweak cards.
   state.services = null;
   if (state.page === 'services') renderPage(true);
 }
@@ -688,9 +690,8 @@ function openLicenseModal() {
     const v = $('#lic-key').value.trim().toUpperCase();
     const msg = $('#lic-msg');
     if (/^BOOST-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(v)) {
-      localStorage.setItem('nova-license', v);
-      msg.innerHTML = '<span style="color:#6ee7b7">Ключ принят (оффлайн-проверка формата). PRO активирован на этом ПК.</span>';
-      log('PRO-ключ активирован: ' + v, 'ok');
+      msg.innerHTML = '<span style="color:#fcd34d">Формат ключа корректный, но серверная проверка лицензии не подключена. Ключ НЕ активирован.</span>';
+      log('Проверен только формат PRO-ключа; активация не выполнена.', 'warn');
     } else {
       msg.innerHTML = '<span style="color:#fb8fa5">Ключ не подходит под формат BOOST-XXXX-XXXX-XXXX. Для боевой версии подключите серверную проверку провайдера лицензий.</span>';
     }
