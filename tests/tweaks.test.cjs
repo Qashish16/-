@@ -93,6 +93,7 @@ test('service list reads startup mode from Win32_Service and every service row i
   assert.match(mainSource, /StartType=\[string\]\$d\.StartMode/);
   assert.match(uiSource, /\$\$\('\[data-svc-enable\]'\)/);
   assert.match(uiSource, /\$\$\('\[data-svc-restore\]'\)/);
+  assert.match(uiSource, /\['Auto', 'Automatic'\]\.includes\(s\.StartType\)/);
 });
 
 test('unreviewed tweaks are rendered as locked labels, not fake clickable switches', () => {
