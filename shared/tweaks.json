@@ -374,18 +374,6 @@
       "expectOn": "False"
     },
     {
-      "id": "standby-auto-clean",
-      "category": "ram",
-      "title": "Авто-очистка Standby Memory",
-      "desc": "Фоновая очистка списка ожидания RAM по расписанию (как ISLC): убирает микрофризы из-за забитой памяти.",
-      "risk": "safe",
-      "weight": 8,
-      "apply": "Write-Output 'Standby auto-clean enabled in NOVA FPS scheduler'",
-      "revert": "Write-Output 'Standby auto-clean disabled'",
-      "check": "Write-Output 'app-managed'",
-      "expectOn": "app-managed"
-    },
-    {
       "id": "input-latency-reg",
       "category": "system",
       "title": "Низкая латентность ввода (Keyboard)",
