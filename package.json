@@ -6,9 +6,9 @@
   "author": "NOVA FPS",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 5173",
+    "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
     "electron": "cross-env VITE_DEV_URL=http://localhost:5173 electron .",
     "dev:desktop": "concurrently -k \"vite --port 5173\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_URL=http://localhost:5173 electron .\"",
     "dist:win": "vite build && electron-builder --win --x64",
