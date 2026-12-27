@@ -69,6 +69,8 @@ try {
 } finally {
   Remove-Item -LiteralPath $existingPath -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $newPath -Recurse -Force -ErrorAction SilentlyContinue
+  $rootKey = Get-Item -LiteralPath $root -ErrorAction SilentlyContinue
+  if ($rootKey -and @($rootKey.GetValueNames()).Count -eq 0 -and @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue).Count -eq 0) { Remove-Item -LiteralPath $root -Force -ErrorAction SilentlyContinue }
 }
 `;
   const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
