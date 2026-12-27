@@ -380,7 +380,7 @@ function tweakCard(t) {
     : `<span class="tag advanced" title="${esc(t.statusReason || 'Твик ещё не прошёл аудит')}">НЕДОСТУПНО</span>`;
   return `<div class="tweak ${on ? 'on' : ''}" data-tweak-card="${t.id}">
     <div class="trow"><h4>${esc(t.title)}</h4>${control}</div>
-    <p class="desc">${esc(t.desc)}</p>
+    <p class="desc">${esc(t.desc)}${ready ? '' : `<br><b>Причина блокировки:</b> ${esc(t.statusReason || 'Требуется технический аудит.')}`}</p>
     <div class="meta">${riskTag(t.risk)}<span class="tag ${ready ? 'live' : 'advanced'}">${ready ? 'ПРОВЕРЯЕТСЯ ПРИ ПРИМЕНЕНИИ' : 'ЗАБЛОКИРОВАНО ДО АУДИТА'}</span><span class="tag">+${t.weight || 5} очков</span><span class="applied-at">${on && state.appliedAt[t.id] ? 'Применён: ' + state.appliedAt[t.id] : ''}</span></div>
   </div>`;
 }
