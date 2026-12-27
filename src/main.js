@@ -425,7 +425,7 @@ function pageDashboard() {
   <div class="grid g-quick">
     <button class="quick-btn" data-action="restore"><div class="qi">🛟</div><b>Точка восстановления Windows</b><span>Требует администратора. Без него доступны пользовательский бэкап HKCU и индивидуальные снимки отката.</span></button>
     <button class="quick-btn" data-action="clean-ram"><div class="qi">🧹</div><b>Очистка RAM отключена</b><span>Принудительная очистка может вызвать микрофризы; функция недоступна в BOOST PRO.</span></button>
-    <button class="quick-btn" data-action="clean-temp"><div class="qi">🗑️</div><b>Очистка Temp и кэша</b><span>Только файлы пользовательской TEMP старше 7 дней. Кэш шейдеров, DNS и системные папки не затрагиваются.</span></button>
+    <button class="quick-btn" data-action="clean-temp"><div class="qi">🗑️</div><b>Очистка пользовательской TEMP</b><span>Только файлы пользовательской TEMP старше 7 дней. Кэш шейдеров, DNS и системные папки не затрагиваются.</span></button>
     <button class="quick-btn" data-action="revert-all"><div class="qi">↩️</div><b>Откатить всё</b><span>Вернуть Windows к стандартным настройкам одним нажатием.</span></button>
   </div>`;
 }
@@ -499,7 +499,7 @@ function pageBackup() {
         <button class="btn" data-action="open-backup" ${state.lastBackupDir ? '' : 'disabled'}>📂 Открыть папку бэкапов</button>
         <button class="btn" data-action="export-config">⬇️ Экспорт профиля (JSON)</button>
         <label class="btn" style="justify-content:center;cursor:pointer">⬆️ Импорт профиля (JSON)<input type="file" id="import-file" accept=".json" class="hidden"></label>
-        <button class="btn danger" data-action="revert-all">↩️ Откатить ВСЕ твики к стандартным</button>
+        <button class="btn danger" data-action="revert-all">↩️ Откатить все активные проверенные настройки</button>
       </div></div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Цвет интерфейса</h3><p class="hint">Акцентная тема приложения</p>
@@ -787,7 +787,7 @@ async function init() {
   updateScoreUI();
 
   log(`BOOST PRO запущен (${IS_ELECTRON ? 'Windows .exe, реальный режим' : 'веб-превью, режим симуляции'})`, 'ok');
-  log(`Доступно твиков: ${TWEAKS.length} · профилей: ${Object.keys(tweaksData.profiles).length}`);
+  log(`Всего в каталоге: ${TWEAKS.length}; проверено и разрешено: ${READY_TWEAKS.length}; заблокировано до аудита: ${TWEAKS.length - READY_TWEAKS.length}; профилей: ${Object.keys(tweaksData.profiles).length}`);
 
   // Config from backend (Electron userData / demo storage)
   try {
