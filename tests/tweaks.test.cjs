@@ -87,7 +87,7 @@ test('tweak apply is verified against the expected registry value', () => {
 test('rollback is read back and compared with the exact original snapshot', () => {
   assert.match(mainSource, /JSON\.stringify\(verified\.snapshot\) !== JSON\.stringify\(snapshot\)/);
   assert.match(mainSource, /точное восстановление/);
-  assert.match(mainSource, /LastIndexOf\\('\\\\\\\\'\\)/);
+  assert.ok(mainSource.includes("LastIndexOf('\\\\')"));
 });
 
 test('service list reads startup mode from Win32_Service and every service row is bound', () => {
