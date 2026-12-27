@@ -60,3 +60,11 @@ test('snapshot allowlist contains no machine-wide or network settings', () => {
     }
   }
 });
+
+
+test('Windows app and installer are usable without administrator rights', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.build.win.requestedExecutionLevel, 'asInvoker');
+  assert.equal(pkg.build.nsis.perMachine, false);
+  assert.equal(pkg.build.nsis.allowElevation, false);
+});
