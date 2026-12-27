@@ -3,15 +3,13 @@ name: NOVA Windows build
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main, 'arena/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nova-windows-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: nova-windows-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
