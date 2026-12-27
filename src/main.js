@@ -423,9 +423,9 @@ function pageDashboard() {
   </div>
   <div class="section-title">БЫСТРЫЕ ДЕЙСТВИЯ</div>
   <div class="grid g-quick">
-    <button class="quick-btn" data-action="restore"><div class="qi">🛟</div><b>Точка восстановления Windows</b><span>Требует права администратора. Без них используйте пользовательский бэкап и индивидуальные снимки твиков.</span></button>
+    <button class="quick-btn" data-action="restore"><div class="qi">🛟</div><b>Точка восстановления Windows</b><span>Требует администратора. Без него доступны пользовательский бэкап HKCU и индивидуальные снимки отката.</span></button>
     <button class="quick-btn" data-action="clean-ram"><div class="qi">🧹</div><b>Очистка RAM отключена</b><span>Принудительная очистка может вызвать микрофризы; функция недоступна в BOOST PRO.</span></button>
-    <button class="quick-btn" data-action="clean-temp"><div class="qi">🗑️</div><b>Очистка Temp и кэша</b><span>Временные файлы, кэш шейдеров DirectX/NVIDIA/AMD, DNS-кэш.</span></button>
+    <button class="quick-btn" data-action="clean-temp"><div class="qi">🗑️</div><b>Очистка Temp и кэша</b><span>Только файлы пользовательской TEMP старше 7 дней. Кэш шейдеров, DNS и системные папки не затрагиваются.</span></button>
     <button class="quick-btn" data-action="revert-all"><div class="qi">↩️</div><b>Откатить всё</b><span>Вернуть Windows к стандартным настройкам одним нажатием.</span></button>
   </div>`;
 }
