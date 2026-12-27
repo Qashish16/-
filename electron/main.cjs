@@ -312,7 +312,7 @@ ipcMain.handle('services:list', async () => {
 $names=@('SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','RetailDemo','XboxGipSvc','XblGameSave','XboxNetApiSvc','Spooler','WerSvc','Fax','PhoneSvc')
 $names | ForEach-Object { $s=Get-Service $_ -ErrorAction SilentlyContinue; if($s){ $d=(Get-CimInstance Win32_Service -Filter "Name='$_'"); [pscustomobject]@{ Name=$_.ToString(); Display=$s.DisplayName; Status=$s.Status.ToString(); StartType=$s.StartType.ToString() } } } | ConvertTo-Json -Compress`;
   const r = await runPS(ps, 30000);
-  try { const j = JSON.parse(r.output.split(/\r?\n/).pop()); return Array.isArray(j) ? j : [j]; }
+  try { const j = JSON.parse(r.output.split(/\r?\n/).pop()); const rows = Array.isArray(j) ? j : [j]; return rows.map(x => ({ ...x, HasSnapshot: fs.existsSync(serviceSnapshot(x.Name)) })); }
   catch { return []; }
 });
 
