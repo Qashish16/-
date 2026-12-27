@@ -59,6 +59,18 @@ jobs:
         run: npm run build
       - name: Build Windows installers
         run: npm run dist:win
+      - name: Verify installer artifacts
+        shell: pwsh
+        run: |
+          $expected = @('NOVA-FPS-Optimizer-Setup-1.0.0.exe', 'NOVA-FPS-Optimizer-Portable-1.0.0.exe')
+          foreach ($name in $expected) {
+            $file = Get-Item (Join-Path 'release' $name) -ErrorAction Stop
+            if ($file.Length -lt 1000000) { throw "Installer is unexpectedly small: $name" }
+            $stream = [IO.File]::OpenRead($file.FullName)
+            try { $m = $stream.ReadByte(); $z = $stream.ReadByte() } finally { $stream.Dispose() }
+            if ($m -ne 0x4D -or $z -ne 0x5A) { throw "Invalid PE executable: $name" }
+            Write-Host "$name — $($file.Length) bytes — $((Get-FileHash $file.FullName -Algorithm SHA256).Hash)"
+          }
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
