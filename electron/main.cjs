@@ -84,7 +84,7 @@ $items | Where-Object { -not $_.keyExists } | Select-Object -ExpandProperty path
     $empty = @($k.GetValueNames()).Count -eq 0 -and @($k.GetSubKeyNames()).Count -eq 0
     $k.Close()
     if ($empty) {
-      $split = $sub.LastIndexOf('\')
+      $split = $sub.LastIndexOf('\\'))
       if ($split -gt 0) {
         $parent = $hive.OpenSubKey($sub.Substring(0, $split), $true)
         if ($parent) { $parent.DeleteSubKey($sub.Substring($split + 1), $false); $parent.Close() }
