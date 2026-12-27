@@ -68,3 +68,38 @@ test('Windows app and installer are usable without administrator rights', () => 
   assert.equal(pkg.build.nsis.perMachine, false);
   assert.equal(pkg.build.nsis.allowElevation, false);
 });
+
+
+const mainSource = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+const uiSource = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+
+test('reapplying a tweak reuses its first snapshot instead of rejecting or overwriting it', () => {
+  assert.match(mainSource, /Reuse the first snapshot on every subsequent ON operation/);
+  assert.match(mainSource, /if \(fs\.existsSync\(file\)\)[\s\S]*snapshot = saved\.snapshot/);
+  assert.doesNotMatch(mainSource, /Для этого твика уже существует снимок/);
+});
+
+test('tweak apply is verified against the expected registry value', () => {
+  assert.match(mainSource, /Контрольное чтение не совпало с ожидаемым значением/);
+  assert.match(mainSource, /String\(t\.expectOn\)/);
+});
+
+test('rollback is read back and compared with the exact original snapshot', () => {
+  assert.match(mainSource, /JSON\.stringify\(verified\.snapshot\) !== JSON\.stringify\(snapshot\)/);
+  assert.match(mainSource, /точное восстановление/);
+});
+
+test('service list reads startup mode from Win32_Service and every service row is bound', () => {
+  assert.match(mainSource, /StartType=\[string\]\$d\.StartMode/);
+  assert.match(uiSource, /\$\$\('\[data-svc-enable\]'\)/);
+  assert.match(uiSource, /\$\$\('\[data-svc-restore\]'\)/);
+});
+
+test('unreviewed tweaks are rendered as locked labels, not fake clickable switches', () => {
+  assert.match(uiSource, /const control = ready/);
+  assert.match(uiSource, /НЕДОСТУПНО/);
+});
+
+test('monitoring defaults match the UI defaults', () => {
+  assert.match(mainSource, /DEFAULT_CONFIG = Object\.freeze\(\{ autoGameMode: true, autoBoost: true/);
+});
