@@ -66,6 +66,7 @@ $hive = [Microsoft.Win32.Registry]::CurrentUser
 foreach ($x in $items) {
   $sub = ([string]$x.path).Substring(6)
   $key = $hive.OpenSubKey($sub, $true)
+  if ($x.keyExists -and -not $key) { $key = $hive.CreateSubKey($sub) }
   if ($x.exists) {
     if (-not $key) { $key = $hive.CreateSubKey($sub) }
     $kind = [Enum]::Parse([Microsoft.Win32.RegistryValueKind], [string]$x.kind)
@@ -435,7 +436,7 @@ ipcMain.handle('config:set', (_e, patch) => {
   // Standby cleaning is intentionally disabled; do not persist a misleading ON state.
   if (typeof patch.standbyAutoClean === 'boolean') next.standbyAutoClean = false;
   if (Number.isFinite(patch.standbyIntervalMin)) next.standbyIntervalMin = Math.max(1, Math.min(60, Math.round(patch.standbyIntervalMin)));
-  if (Array.isArray(patch.gameExes)) next.gameExes = [...new Set(patch.gameExes.filter(x => typeof x === 'string' && /^[a-z0-9_. -]+\\.exe$/i.test(x)).map(x => x.trim()).filter(Boolean))].slice(0, 100);
+  if (Array.isArray(patch.gameExes)) next.gameExes = [...new Set(patch.gameExes.filter(x => typeof x === 'string' && /^[a-z0-9_. -]+\.exe$/i.test(x)).map(x => x.trim()).filter(Boolean))].slice(0, 100);
   saveConfig(next);
   startWatchers();
   return next;
