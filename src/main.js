@@ -3,7 +3,8 @@ import tweaksData from '../shared/tweaks.json';
 
 const TWEAKS = tweaksData.tweaks;
 const TWEAK_BY_ID = Object.fromEntries(TWEAKS.map(t => [t.id, t]));
-const TOTAL_WEIGHT = TWEAKS.reduce((s, t) => s + (t.weight || 5), 0);
+const READY_TWEAKS = TWEAKS.filter(t => t.status === 'ready');
+const TOTAL_WEIGHT = READY_TWEAKS.reduce((s, t) => s + (t.weight || 5), 0);
 const IS_ELECTRON = !!window.optimizerAPI;
 
 /* ============================================================
@@ -60,8 +61,8 @@ const demoAPI = {
   },
   async createRestorePoint() { await wait(1600); return { ok: true, output: '[СИМУЛЯЦИЯ] Точка восстановления «NOVA FPS Optimizer backup» создана' }; },
   async backupRegistry() { await wait(1100); return { ok: true, output: '[СИМУЛЯЦИЯ] Реестр экспортирован', dir: 'C:\\Users\\Gamer\\Documents\\NOVA-FPS-Backups\\2026-preview' }; },
-  async cleanRam() { await wait(900); demoState.ramExtra = 1.8; setTimeout(() => demoState.ramExtra = 0.6, 4000); return { ok: true, output: '[СИМУЛЯЦИЯ] Standby list очищен, рабочие наборы обрезаны (−1.8 ГБ)' }; },
-  async cleanTemp() { await wait(1400); return { ok: true, output: '[СИМУЛЯЦИЯ] Очищены Temp, кэш шейдеров DirectX/NVIDIA и DNS-кэш' }; },
+  async cleanRam() { await wait(100); return { ok: false, output: '[СИМУЛЯЦИЯ] Принудительная очистка RAM отключена: она может вызвать микрофризы.' }; },
+  async cleanTemp() { await wait(300); return { ok: true, output: '[СИМУЛЯЦИЯ] Веб-превью: реальная очистка не выполняется.' }; },
   async listServices() { await wait(300); return demoState.services.map(s => ({ ...s })); },
   async setService(name, mode) {
     await wait(500);
@@ -75,7 +76,7 @@ const demoAPI = {
     for (const g of demoState.customGames) games.push({ name: g, pid: 4242, exe: g.toLowerCase(), path: 'C:\\Games\\' + g });
     return games;
   },
-  async boostGame(pid) { await wait(400); return { ok: true, output: `[СИМУЛЯЦИЯ] Процесс ${pid}: PriorityClass=High, Affinity=all cores` }; },
+  async boostGame(pid) { await wait(100); return { ok: false, output: `[СИМУЛЯЦИЯ] Приоритет процесса ${pid} не изменён в веб-превью.` }; },
   async addGameExe() { return { ok: false, canceled: true }; },
   async getConfig() { return { ...demoState.config }; },
   async setConfig(patch) { demoState.config = { ...demoState.config, ...patch }; demoSave(); return { ...demoState.config }; },
@@ -147,7 +148,7 @@ function toast(title, text = '', kind = 'ok') {
 }
 function enabledCount() { return Object.values(state.enabled).filter(Boolean).length; }
 function score() {
-  const got = TWEAKS.filter(t => state.enabled[t.id]).reduce((s, t) => s + (t.weight || 5), 0);
+  const got = READY_TWEAKS.filter(t => state.enabled[t.id]).reduce((s, t) => s + (t.weight || 5), 0);
   return Math.round(got / TOTAL_WEIGHT * 100);
 }
 function riskTag(r) {
@@ -217,7 +218,9 @@ function refreshSwitch(id) {
 }
 async function toggleTweak(id) {
   const t = TWEAK_BY_ID[id];
+  if (!t) return;
   const next = !state.enabled[id];
+  if (next && t.status !== 'ready') { toast('Твик временно заблокирован', t.statusReason || 'Точный откат ещё не реализован.', 'warn'); return; }
   if (next && ['medium','advanced'].includes(t.risk)) {
     const ok = await confirmModal('Продвинутый твик', `«${esc(t.title)}» меняет системные параметры с потенциальными побочными эффектами. Создайте точку восстановления и применяйте только при необходимости.`, 'Включить всё равно', true);
     if (!ok) return;
@@ -231,49 +234,33 @@ async function toggleTweak(id) {
 async function runProfile(profileId) {
   const profile = tweaksData.profiles[profileId];
   if (!profile) return;
-  const list = profile.tweaks.map(id => TWEAK_BY_ID[id]).filter(Boolean);
+  const list = profile.tweaks.map(id => TWEAK_BY_ID[id]).filter(t => t && t.status === 'ready');
+  if (!list.length) { toast('Профиль недоступен', 'Нет твиков, прошедших аудит точного отката.', 'warn'); return; }
+  const ok = await confirmModal('Применить профиль', `«${esc(profile.name)}»: ${list.length} проверяемых пользовательских настроек. Для каждого твика отдельно сохраняется исходное состояние; при ошибке выполняется немедленный откат.`, 'Применить профиль', true);
+  if (!ok) return;
   $('#modal-root').innerHTML = `
     <div class="modal-bg"><div class="modal">
       <h2>Профиль «${esc(profile.name)}»</h2>
-      <p>${esc(profile.desc)} Будет применено твиков: <b style="color:#fff">${list.length}</b>. Перед стартом приложение само предложит точку восстановления. Все изменения обратимы.</p>
-      <div class="apply-list">${list.map(t => `<div class="row" id="prow-${t.id}"><span class="st">${state.enabled[t.id] ? '✓' : '·'}</span><span style="flex:1">${esc(t.title)}</span><span style="color:var(--muted2);font-size:11px">${t.id === 'standby-auto-clean' ? 'фоновый режим' : 'PowerShell / реестр'}</span></div>`).join('')}</div>
-      <div class="actions">
-        <button class="btn ghost" id="profile-cancel">Отмена</button>
-        <button class="btn danger" id="profile-restore">Сначала точку восстановления</button>
-        <button class="btn primary" id="profile-start" disabled title="Сначала создайте точку восстановления">Сначала создайте точку восстановления</button>
-      </div>
+      <p>${esc(profile.desc)} Каждый твик сохраняет индивидуальный снимок исходных параметров.</p>
+      <div class="apply-list">${list.map(t => `<div class="row" id="prow-${t.id}"><span class="st">${state.enabled[t.id] ? '✓' : '·'}</span><span style="flex:1">${esc(t.title)}</span><span style="color:var(--muted2);font-size:11px">реестр HKCU</span></div>`).join('')}</div>
+      <div class="actions"><button class="btn ghost" id="profile-cancel">Закрыть</button><button class="btn primary" id="profile-start">Начать</button></div>
     </div></div>`;
   const close = () => { $('#modal-root').innerHTML = ''; renderPage(); };
   $('#profile-cancel').onclick = close;
-  $('#profile-restore').onclick = async (e) => {
-    e.target.disabled = true; e.target.innerHTML = '<span class="spin"></span>';
-    const r = await API.createRestorePoint();
-    log('Точка восстановления: ' + (r.output || ''), r.ok ? 'ok' : 'err');
-    toast(r.ok ? 'Точка восстановления создана' : 'Не удалось создать точку', r.output || '', r.ok ? 'ok' : 'err');
-    const start = $('#profile-start');
-    if (r.ok) {
-      e.target.textContent = 'Точка восстановления готова ✓';
-      if (start) { start.disabled = false; start.title = ''; start.textContent = 'Применить профиль'; }
-    } else {
-      e.target.disabled = false;
-      e.target.textContent = 'Повторить создание точки';
-      if (start) { start.disabled = true; start.title = 'Без успешной точки восстановления массовое применение заблокировано'; }
-    }
-  };
   $('#profile-start').onclick = async (e) => {
-    e.target.disabled = true; $('#profile-cancel').disabled = true; $('#profile-restore').disabled = true;
+    e.target.disabled = true; $('#profile-cancel').disabled = true;
     let done = 0, failed = 0;
     for (const t of list) {
-      const row = $(`#prow-${t.id} .st`); if (row) row.innerHTML = '<span class="spin"></span>';
-      if (state.enabled[t.id]) { await wait(60); if (row) row.innerHTML = '<span style="color:var(--muted)">✓</span>'; continue; }
+      const row = $(`#prow-${t.id} .st`);
+      if (state.enabled[t.id]) { if (row) row.textContent = '✓'; continue; }
+      if (row) row.innerHTML = '<span class="spin"></span>';
       const r = await applyCore(t.id, true);
       if (row) row.innerHTML = r.ok ? '<span style="color:#6ee7b7">✓</span>' : '<span style="color:#fb4d6d">✗</span>';
       r.ok ? done++ : failed++;
     }
     log(`Профиль ${profile.name}: применено ${done}, ошибок ${failed}`, failed ? 'warn' : 'ok');
-    toast(`Профиль ${profile.name} применён`, `Успешно: ${done}${failed ? `, ошибок: ${failed}` : ''}`, failed ? 'warn' : 'ok');
-    e.target.disabled = false; e.target.textContent = 'Готово';
-    e.target.onclick = close;
+    toast(`Профиль ${profile.name}`, `Успешно: ${done}; ошибок: ${failed}`, failed ? 'warn' : 'ok');
+    e.target.textContent = 'Готово'; e.target.disabled = false; e.target.onclick = close;
     const cancel = $('#profile-cancel'); if (cancel) { cancel.textContent = 'Закрыть'; cancel.disabled = false; }
   };
 }
@@ -394,7 +381,7 @@ function tweakCard(t) {
     <div class="trow"><h4>${esc(t.title)}</h4>
       <button class="switch ${on ? 'on' : ''} ${state.busyTweaks.has(t.id) ? 'busy' : ''}" data-toggle="${t.id}" title="${on ? 'Откатить' : 'Применить'}"></button></div>
     <p class="desc">${esc(t.desc)}</p>
-    <div class="meta">${riskTag(t.risk)}<span class="tag live">● РЕАЛЬНОЕ ВРЕМЯ</span><span class="tag">+${t.weight || 5} очков</span><span class="applied-at">${on && state.appliedAt[t.id] ? 'Применён: ' + state.appliedAt[t.id] : ''}</span></div>
+    <div class="meta">${riskTag(t.risk)}<span class="tag ${t.status === 'ready' ? 'live' : 'advanced'}">${t.status === 'ready' ? 'ТОЧНЫЙ ОТКАТ' : 'ВРЕМЕННО ЗАБЛОКИРОВАНО'}</span><span class="tag">+${t.weight || 5} очков</span><span class="applied-at">${on && state.appliedAt[t.id] ? 'Применён: ' + state.appliedAt[t.id] : ''}</span></div>
   </div>`;
 }
 function tweakGrid(list) {
@@ -411,7 +398,7 @@ function filterTweaks(list) {
 function pageDashboard() {
   const profiles = Object.entries(tweaksData.profiles);
   return `
-  ${!IS_ELECTRON ? `<div class="banner"><span style="font-size:18px">👋</span><span><b>Это веб-превью интерфейса.</b> Откройте приложение на Windows (соберите <b>.exe</b> командой <code>npm run dist:win</code>) — и каждый переключатель будет выполнять настоящие команды PowerShell: реестр, планы питания, службы и сеть вашего ПК.</span></div>` : ''}
+  ${!IS_ELECTRON ? `<div class="banner"><span style="font-size:18px">👋</span><span><b>Это веб-превью интерфейса.</b> Веб-превью показывает только интерфейс. В текущей Windows-версии доступны лишь отмеченные твики с индивидуальным точным откатом; остальные заблокированы до завершения аудита.</span></div>` : ''}
   ${topbarHTML('NOVA <span>FPS</span> Optimizer', 'Максимум FPS, минимальный пинг и никакой магии: только реальные настройки Windows.')}
   <div class="grid g-stats">
     <div class="card stat-card"><div class="lab">ПРОЦЕССОР <span class="pulse-dot"></span></div><div class="val"><span data-stat="cpu">–</span><small>%</small></div><div class="bar"><i data-bar="cpu" style="width:0%"></i></div><div class="foot" data-stat="cpuName">Загрузка CPU в реальном времени</div></div>
