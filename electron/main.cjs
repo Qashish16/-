@@ -256,7 +256,7 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 
 // ---------- Restore point / backups ----------
 ipcMain.handle('restore:create', async () => {
-  const r = await runPS(`Enable-ComputerRestore -Drive 'C:\\' -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'NOVA FPS Optimizer backup' -RestorePointType 'MODIFY_SETTINGS'; Write-Output 'Restore point created: NOVA FPS Optimizer backup'`, 120000);
+  const r = await runPS(`$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator); if (-not $isAdmin) { throw 'Создание точки восстановления Windows требует администратора. Пользовательские твики BOOST PRO уже защищены отдельными снимками точного отката.' }; Enable-ComputerRestore -Drive 'C:\\'; Checkpoint-Computer -Description 'BOOST PRO backup' -RestorePointType 'MODIFY_SETTINGS'; Write-Output 'Точка восстановления BOOST PRO создана'`, 120000);
   return r;
 });
 
@@ -294,9 +294,15 @@ ipcMain.handle('clean:ram', async () => ({
 
 ipcMain.handle('clean:temp', async () => {
   const ps = `
-$paths = @($env:TEMP, 'C:\\Windows\\Temp', "$env:LOCALAPPDATA\\Microsoft\\Windows\\INetCache")
-foreach($p in $paths){ if(Test-Path $p){ Get-ChildItem $p -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } }
-Write-Output 'Temporary files cleaned; shader caches and DNS settings were left untouched'`;
+$ErrorActionPreference='Stop'
+$p=$env:TEMP
+if (-not $p -or -not (Test-Path -LiteralPath $p)) { throw 'Папка пользовательских временных файлов не найдена' }
+$cutoff=(Get-Date).AddDays(-7)
+$removed=0; $skipped=0
+Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cutoff } | ForEach-Object {
+  try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop; $removed++ } catch { $skipped++ }
+}
+Write-Output "Удалено объектов: $removed; пропущено занятых/недоступных: $skipped; очищалась только пользовательская TEMP старше 7 дней"`;
   return runPS(ps, 90000);
 });
 
