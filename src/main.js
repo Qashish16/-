@@ -544,8 +544,8 @@ function bindPageActions() {
     if (key === 'autoGameMode' && next) detectGamesUI();
   });
   $$('[data-svc-disable]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcDisable, 'disabled'));
-  $('[data-svc-enable]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcEnable, 'auto'));
-  $('[data-svc-restore]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcRestore, 'restore'));
+  $$('[data-svc-enable]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcEnable, 'auto'));
+  $$('[data-svc-restore]').forEach(el => el.onclick = () => setServiceUI(el.dataset.svcRestore, 'restore'));
   $$('[data-accent-pick]').forEach(el => el.onclick = () => {
     state.accent = el.dataset.accentPick;
     document.body.dataset.accent = state.accent;
