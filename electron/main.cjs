@@ -99,7 +99,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -110,6 +110,14 @@ function createWindow() {
     const dist = path.join(__dirname, '..', 'dist', 'index.html');
     win.loadFile(dist);
   }
+  // Keep the renderer confined to the local application origin.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowed = process.env.VITE_DEV_URL
+      ? (() => { try { return new URL(targetUrl).origin === new URL(process.env.VITE_DEV_URL).origin; } catch { return false; } })()
+      : targetUrl.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
   win.webContents.on('did-finish-load', () => { startWatchers(); });
 }
 
