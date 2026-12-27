@@ -183,7 +183,6 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
   try {
     const file = snapshotPath(id);
     let snapshot;
-    let createdSnapshot = false;
 
     // Reuse the first snapshot on every subsequent ON operation. Never overwrite the original baseline.
     if (fs.existsSync(file)) {
@@ -208,7 +207,6 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
       const tmp = file + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify({ version: 1, id, createdAt: new Date().toISOString(), snapshot }, null, 2), { flag: 'wx' });
       fs.renameSync(tmp, file);
-      createdSnapshot = true;
     }
 
     const applied = await runPS(t.apply);
@@ -220,7 +218,7 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
     }
     if (!applied.ok || !verified) {
       const restored = await restoreTweakSnapshot(id, snapshot);
-      if (createdSnapshot && restored.ok) fs.unlinkSync(file);
+      if (restored.ok) fs.unlinkSync(file);
       return {
         ok: false,
         output: 'Твик не прошёл проверку применения. ' + (applied.output || 'Контрольное чтение не совпало с ожидаемым значением.') +
