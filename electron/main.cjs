@@ -261,23 +261,28 @@ ipcMain.handle('restore:create', async () => {
 });
 
 ipcMain.handle('backup:registry', async () => {
-  const dir = path.join(os.homedir(), 'Documents', 'NOVA-FPS-Backups');
+  const dir = path.join(os.homedir(), 'Documents', 'BOOST-PRO-Backups');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const outDir = path.join(dir, stamp);
+  fs.mkdirSync(outDir, { recursive: true });
   const ps = `
-$dir='${outDir.replace(/'/g, "''")}'; New-Item -ItemType Directory -Path $dir -Force | Out-Null
+$ErrorActionPreference='Stop'
+$dir='${outDir.replace(/'/g, "''")}'
 $keys=@(
- 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia',
- 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers',
- 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power',
- 'HKCU\\System\\GameConfigStore',
  'HKCU\\Software\\Microsoft\\GameBar',
- 'HKCU\\Control Panel\\Mouse')
-foreach($k in $keys){ $f=Join-Path $dir (($k -replace '[^A-Za-z0-9]','_')+'.reg'); reg export $k $f /y | Out-Null }
-$svc = Get-Service SysMain,WSearch,DiagTrack,XblGameSave,XboxGipSvc,Spooler -ErrorAction SilentlyContinue | Select-Object Name,Status,StartType
-$svc | ConvertTo-Csv -NoTypeInformation | Out-File (Join-Path $dir 'services.csv') -Encoding utf8
+ 'HKCU\\Control Panel\\Mouse',
+ 'HKCU\\Control Panel\\Keyboard',
+ 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects',
+ 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize',
+ 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize')
+$exported=@()
+foreach($k in $keys){ if(Test-Path ('Registry::'+$k)){ $f=Join-Path $dir (($k -replace '[^A-Za-z0-9]','_')+'.reg'); & reg.exe export $k $f /y | Out-Null; if($LASTEXITCODE -ne 0 -or -not (Test-Path $f)){ throw "Не удалось экспортировать $k" }; $exported += $k } }
+[pscustomobject]@{createdAt=(Get-Date).ToString('o');scope='HKCU only';keys=$exported} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dir 'backup-manifest.json') -Encoding UTF8
 Write-Output $dir`;
   const r = await runPS(ps, 60000);
+  if (!r.ok) { try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {} return r; }
+  const snapshotDir = path.join(app.getPath('userData'), 'tweak-snapshots');
+  if (fs.existsSync(snapshotDir)) fs.cpSync(snapshotDir, path.join(outDir, 'tweak-snapshots'), { recursive: true });
   return { ...r, dir: outDir };
 });
 
