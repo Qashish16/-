@@ -435,7 +435,7 @@ function pageCategory(catId) {
 }
 function pageAll() {
   const list = filterTweaks(TWEAKS);
-  return `${topbarHTML('Все <span>твики</span>', `${TWEAKS.length} реальные настройки Windows: питание, GPU, сеть, система, службы и RAM. Переключатель применяет или откатывает настройку немедленно.`)}${tweakGrid(list)}`;
+  return `${topbarHTML('Все <span>твики</span>', `${TWEAKS.length} настроек в каталоге. Переключатели доступны только для функций, прошедших проверку применения и точного отката.`)}${tweakGrid(list)}`;
 }
 function pageServices() {
   const rows = state.services === null
@@ -443,7 +443,8 @@ function pageServices() {
     : state.services.map(s => {
         const disabled = s.StartType === 'Disabled';
         const running = s.Status === 'Running';
-        const startPill = disabled ? '<span class="pill dis">ОТКЛЮЧЕНА</span>' : s.StartType === 'Automatic' ? '<span class="pill auto">АВТО</span>' : '<span class="pill man">ВРУЧНУЮ</span>';
+        const automatic = ['Auto', 'Automatic'].includes(s.StartType);
+        const startPill = disabled ? '<span class="pill dis">ОТКЛЮЧЕНА</span>' : automatic ? '<span class="pill auto">АВТО</span>' : '<span class="pill man">ВРУЧНУЮ</span>';
         return `<tr><td><b>${esc(s.Name)}</b><div style="color:var(--muted);font-size:11.5px">${esc(s.Display || '')}</div></td>
         <td>${running ? '<span class="pill run">● РАБОТАЕТ</span>' : '<span class="pill stop">ОСТАНОВЛЕНА</span>'}</td><td>${startPill}</td>
         <td style="text-align:right;white-space:nowrap">${disabled ? `<button class="btn sm" data-svc-enable="${esc(s.Name)}">Включить (авто)</button>` : `<button class="btn sm danger" data-svc-disable="${esc(s.Name)}">Отключить</button>`} ${s.HasSnapshot ? `<button class="btn sm" data-svc-restore="${esc(s.Name)}">Вернуть исходное</button>` : ''}</td></tr>`;
@@ -656,9 +657,7 @@ async function setServiceUI(name, mode) {
   const r = await API.setService(name, mode);
   log(r.output || `${name} ${mode}`, r.ok ? 'ok' : 'err');
   toast(r.ok ? `Служба ${name}` : 'Ошибка службы', r.output || '', r.ok ? 'ok' : 'err');
-  // Reflect linked tweak if any
-  const link = { SysMain: 'svc-sysmain-off', WSearch: 'svc-search-off', Spooler: 'svc-spooler-off', XboxGipSvc: 'svc-xbox-off', MapsBroker: 'svc-maps-off' }[name];
-  if (link && r.ok) { state.enabled[link] = mode === 'disabled'; persistUI(); updateBadges(); }
+  // Service state is tracked by its own snapshot and service list, not by disabled registry-tweak cards.
   state.services = null;
   if (state.page === 'services') renderPage(true);
 }
