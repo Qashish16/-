@@ -59,7 +59,7 @@ const demoAPI = {
     await wait(150);
     return { os: 'Windows 11 Pro 23H2 (веб-превью)', build: '22631', cpu: 'Intel Core i7-13700K', cores: 24, ramGB: 16, gpu: 'NVIDIA GeForce RTX 4070', user: 'Gamer', isAdmin: false, diskFreeGB: 184.2, diskTotalGB: 931.5 };
   },
-  async createRestorePoint() { await wait(1600); return { ok: true, output: '[СИМУЛЯЦИЯ] Точка восстановления «NOVA FPS Optimizer backup» создана' }; },
+  async createRestorePoint() { await wait(1600); return { ok: true, output: '[СИМУЛЯЦИЯ] Точка восстановления «BOOST PRO backup» создана' }; },
   async backupRegistry() { await wait(1100); return { ok: true, output: '[СИМУЛЯЦИЯ] Реестр экспортирован', dir: 'C:\\Users\\Gamer\\Documents\\NOVA-FPS-Backups\\2026-preview' }; },
   async cleanRam() { await wait(100); return { ok: false, output: '[СИМУЛЯЦИЯ] Принудительная очистка RAM отключена: она может вызвать микрофризы.' }; },
   async cleanTemp() { await wait(300); return { ok: true, output: '[СИМУЛЯЦИЯ] Веб-превью: реальная очистка не выполняется.' }; },
@@ -291,7 +291,7 @@ function buildShell() {
   document.body.classList.toggle('web', !IS_ELECTRON);
   $('#app').innerHTML = `
   <div class="titlebar">
-    <div class="tb-logo"><span class="bolt">⚡</span><span>NOVA FPS<small>OPTIMIZER · WINDOWS</small></span></div>
+    <div class="tb-logo"><span class="bolt">⚡</span><span>BOOST PRO<small>OPTIMIZER · WINDOWS</small></span></div>
     <div class="tb-spacer"></div>
     ${IS_ELECTRON ? `<span class="tb-badge" id="admin-badge">ПРОВЕРКА ПРАВ…</span>` : `<span class="tb-badge demo">WEB-ПРЕВЬЮ · В .EXE ВСЁ РАБОТАЕТ ПО-НАСТОЯЩЕМУ</span>`}
     <span class="tb-badge pro" id="pro-badge" style="cursor:pointer" title="Активация PRO">★ PRO</span>
@@ -324,7 +324,7 @@ function buildShell() {
     <main class="main">
       <div class="page-scroll" id="page"></div>
       <div class="logbar open" id="logbar">
-        <div class="log-head" id="log-head"><b>ЖИВОЙ ЛОГ</b><span style="font-size:11px;color:var(--muted2)">${IS_ELECTRON ? 'команды выполняются в PowerShell от имени администратора' : 'веб-превью: команды имитируются, в .exe будут выполняться реально'}</span><span style="flex:1"></span><span class="chev">▾</span></div>
+        <div class="log-head" id="log-head"><b>ЖИВОЙ ЛОГ</b><span style="font-size:11px;color:var(--muted2)">${IS_ELECTRON ? 'команды выполняются через PowerShell; системные операции требуют прав администратора' : 'веб-превью: команды имитируются, в .exe будут выполняться реально'}</span><span style="flex:1"></span><span class="chev">▾</span></div>
         <div class="log-body"><div class="log-lines" id="log-lines"></div></div>
       </div>
     </main>
@@ -399,7 +399,7 @@ function pageDashboard() {
   const profiles = Object.entries(tweaksData.profiles);
   return `
   ${!IS_ELECTRON ? `<div class="banner"><span style="font-size:18px">👋</span><span><b>Это веб-превью интерфейса.</b> Веб-превью показывает только интерфейс. В текущей Windows-версии доступны лишь отмеченные твики с индивидуальным точным откатом; остальные заблокированы до завершения аудита.</span></div>` : ''}
-  ${topbarHTML('NOVA <span>FPS</span> Optimizer', 'Проверяемые настройки Windows с индивидуальным сохранением и точным откатом.')}
+  ${topbarHTML('BOOST PRO', 'Проверяемые настройки Windows с индивидуальным сохранением и точным откатом.')}
   <div class="grid g-stats">
     <div class="card stat-card"><div class="lab">ПРОЦЕССОР <span class="pulse-dot"></span></div><div class="val"><span data-stat="cpu">–</span><small>%</small></div><div class="bar"><i data-bar="cpu" style="width:0%"></i></div><div class="foot" data-stat="cpuName">Загрузка CPU в реальном времени</div></div>
     <div class="card stat-card"><div class="lab">ВИДЕОКАРТА <span class="pulse-dot"></span></div><div class="val"><span data-stat="gpu">–</span><small>%</small></div><div class="bar"><i data-bar="gpu" style="width:0%"></i></div><div class="foot" data-stat="gpuName">GPU</div></div>
@@ -488,7 +488,7 @@ function pageBackup() {
         <div class="kv"><b>RAM</b><span>${esc(si.ramGB || '—')} ГБ</span></div>
         <div class="kv"><b>Видеокарта</b><span>${esc(si.gpu || '—')}</span></div>
         <div class="kv"><b>Диск C:</b><span>${esc(si.diskFreeGB ?? '—')} ГБ свободно из ${esc(si.diskTotalGB ?? '—')} ГБ</span></div>
-        <div class="kv"><b>Права администратора</b><span>${si.isAdmin ? '✅ Есть (твики работают полностью)' : IS_ELECTRON ? '❌ Нет — перезапустите от администратора' : 'Симуляция превью'}</span></div>
+        <div class="kv"><b>Права администратора</b><span>${si.isAdmin ? '✅ Есть (доступные операции работают с повышенными правами)' : IS_ELECTRON ? '❌ Нет — перезапустите с повышением прав' : 'Симуляция превью'}</span></div>
       </div></div>
     <div class="card"><h3>Защита и откат</h3><p class="hint">Точка восстановления — снимок всей системы. Экспорт реестра сохраняет ветки, которые трогают твики.</p>
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
@@ -597,7 +597,7 @@ async function handleAction(action, el) {
   }
   if (action === 'open-backup') { await API.openFolder(state.lastBackupDir); return; }
   if (action === 'export-config') {
-    const blob = new Blob([JSON.stringify({ app: 'NOVA FPS Optimizer', version: 1, enabled: Object.keys(state.enabled).filter(k => state.enabled[k]), config: state.config }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'BOOST PRO', version: 1, enabled: Object.keys(state.enabled).filter(k => state.enabled[k]), config: state.config }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'nova-fps-profile.json'; a.click();
     URL.revokeObjectURL(a.href);
@@ -676,9 +676,9 @@ async function detectGamesUI(force = false) {
 function openLicenseModal() {
   $('#modal-root').innerHTML = `
   <div class="modal-bg" id="lic-bg"><div class="modal" style="width:min(470px,92vw)">
-    <h2>★ NOVA FPS <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">PRO</span></h2>
-    <p>Активируйте ключ PRO, чтобы снять ограничение триала и получить все будущие обновления. Введите ключ формата <b style="color:#fff">NOVA-XXXX-XXXX-XXXX</b>, который придёт после оплаты.</p>
-    <input class="txt" id="lic-key" placeholder="NOVA-XXXX-XXXX-XXXX" style="margin-top:16px;font-family:Consolas,monospace;letter-spacing:.08em">
+    <h2>★ BOOST PRO <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">PRO</span></h2>
+    <p>Активируйте ключ PRO, чтобы снять ограничение триала и получить все будущие обновления. Введите ключ формата <b style="color:#fff">BOOST-XXXX-XXXX-XXXX</b>, который придёт после оплаты.</p>
+    <input class="txt" id="lic-key" placeholder="BOOST-XXXX-XXXX-XXXX" style="margin-top:16px;font-family:Consolas,monospace;letter-spacing:.08em">
     <p id="lic-msg" style="margin-top:10px;min-height:18px"></p>
     <div class="actions"><button class="btn ghost" id="lic-close">Закрыть</button><button class="btn primary" id="lic-activate">Активировать</button></div>
     <p style="font-size:11.5px;margin-top:10px">Продавец подключает проверку ключей провайдера (Gumroad / Plati / LicenseSpring) в файле <b style="color:#fff">electron/main.cjs</b> — см. README, раздел «Продажа».</p>
@@ -689,12 +689,12 @@ function openLicenseModal() {
   $('#lic-activate').onclick = () => {
     const v = $('#lic-key').value.trim().toUpperCase();
     const msg = $('#lic-msg');
-    if (/^NOVA-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(v)) {
+    if (/^BOOST-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(v)) {
       localStorage.setItem('nova-license', v);
       msg.innerHTML = '<span style="color:#6ee7b7">Ключ принят (оффлайн-проверка формата). PRO активирован на этом ПК.</span>';
       log('PRO-ключ активирован: ' + v, 'ok');
     } else {
-      msg.innerHTML = '<span style="color:#fb8fa5">Ключ не подходит под формат NOVA-XXXX-XXXX-XXXX. Для боевой версии подключите серверную проверку провайдера лицензий.</span>';
+      msg.innerHTML = '<span style="color:#fb8fa5">Ключ не подходит под формат BOOST-XXXX-XXXX-XXXX. Для боевой версии подключите серверную проверку провайдера лицензий.</span>';
     }
   };
 }
@@ -774,7 +774,7 @@ function updateSysInfoUI(si) {
   if (badge && IS_ELECTRON) {
     badge.textContent = si.isAdmin ? '● АДМИНИСТРАТОР' : '● НЕТ ПРАВ АДМИНА';
     badge.style.color = si.isAdmin ? '#6ee7b7' : '#fcd34d';
-    if (!si.isAdmin) badge.title = 'Перезапустите приложение от имени администратора, иначе реестр и службы недоступны для записи';
+    if (!si.isAdmin) badge.title = 'Приложение должно быть запущено с повышением прав; иначе часть системных операций будет недоступна';
   }
 }
 
@@ -784,7 +784,7 @@ async function init() {
   renderPage();
   updateScoreUI();
 
-  log(`NOVA FPS Optimizer запущен (${IS_ELECTRON ? 'Windows .exe, реальный режим' : 'веб-превью, режим симуляции'})`, 'ok');
+  log(`BOOST PRO запущен (${IS_ELECTRON ? 'Windows .exe, реальный режим' : 'веб-превью, режим симуляции'})`, 'ok');
   log(`Доступно твиков: ${TWEAKS.length} · профилей: ${Object.keys(tweaksData.profiles).length}`);
 
   // Config from backend (Electron userData / demo storage)
