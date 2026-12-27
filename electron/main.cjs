@@ -26,7 +26,7 @@ function saveConfig(cfg) {
 // ---------- PowerShell runner ----------
 function runPS(command, timeoutMs = 45000) {
   return new Promise((resolve) => {
-    const wrapped = `$ErrorActionPreference='Continue'; ${command}`;
+    const wrapped = `$ErrorActionPreference='Stop'; try { ${command}; if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } catch { [Console]::Error.WriteLine($_); exit 1 }`;
     execFile('powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', wrapped],
       { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
