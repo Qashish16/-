@@ -318,7 +318,7 @@ function buildShell() {
       <div class="side-card" style="margin-top:12px">
         <h4>Применённые настройки</h4>
         <div class="bar" style="margin-top:8px"><i id="side-score-bar" style="width:0%"></i></div>
-        <p style="margin-top:8px"><b id="side-score" style="color:#fff;font-size:15px">0%</b> · <span id="side-score-cnt">0/${TWEAKS.length}</span> твиков активно</p>
+        <p style="margin-top:8px"><b id="side-score" style="color:#fff;font-size:15px">0%</b> · <span id="side-score-cnt">0/${READY_TWEAKS.length}</span> проверенных твиков активно</p>
       </div>
     </aside>
     <main class="main">
@@ -412,7 +412,7 @@ function pageDashboard() {
     <div class="card"><h3>Применённые настройки</h3><p class="hint">Доля доступных настроек, включённых в приложении. Это не показатель FPS или input lag.</p>
       <div class="score-wrap" style="margin-top:14px">
         <div class="ring"><svg width="118" height="118"><circle cx="59" cy="59" r="50" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="10"/><circle id="score-circle" cx="59" cy="59" r="50" fill="none" stroke="url(#grad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)"/><defs><linearGradient id="grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" style="stop-color:var(--accent)"/><stop offset="100%" style="stop-color:var(--accent2)"/></linearGradient></defs></svg><div class="num"><div><b id="score-num">0</b><br><span>ИЗ 100</span></div></div></div>
-        <div><b id="score-gain" style="font-size:15px">Начните с профиля ULTRA</b><p class="hint" id="score-cnt2">${enabledCount()} из ${TWEAKS.length} твиков активно</p><button class="btn primary sm" data-action="ultra" style="margin-top:10px">⚡ Применить всё</button></div>
+        <div><b id="score-gain" style="font-size:15px">Начните с профиля ULTRA</b><p class="hint" id="score-cnt2">${enabledCount()} из ${READY_TWEAKS.length} проверенных твиков активно</p><button class="btn primary sm" data-action="ultra" style="margin-top:10px">⚡ Применить всё</button></div>
       </div></div>
   </div>
   <div class="section-title">ПРОФИЛИ ОПТИМИЗАЦИИ</div>
@@ -422,7 +422,7 @@ function pageDashboard() {
   <div class="section-title">БЫСТРЫЕ ДЕЙСТВИЯ</div>
   <div class="grid g-quick">
     <button class="quick-btn" data-action="restore"><div class="qi">🛟</div><b>Точка восстановления</b><span>Создать снимок системы перед твиками Windows Checkpoint-Computer.</span></button>
-    <button class="quick-btn" data-action="clean-ram"><div class="qi">🧹</div><b>Очистить RAM сейчас</b><span>Purge Standby List + обрезка рабочих наборов. Убирает микрофризы.</span></button>
+    <button class="quick-btn" data-action="clean-ram"><div class="qi">🧹</div><b>Очистка RAM отключена</b><span>Принудительная очистка может вызвать микрофризы; функция недоступна в BOOST PRO.</span></button>
     <button class="quick-btn" data-action="clean-temp"><div class="qi">🗑️</div><b>Очистка Temp и кэша</b><span>Временные файлы, кэш шейдеров DirectX/NVIDIA/AMD, DNS-кэш.</span></button>
     <button class="quick-btn" data-action="revert-all"><div class="qi">↩️</div><b>Откатить всё</b><span>Вернуть Windows к стандартным настройкам одним нажатием.</span></button>
   </div>`;
