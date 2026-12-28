@@ -1,9 +1,9 @@
 {
   "name": "boost-pro",
-  "version": "1.0.0",
-  "description": "BOOST PRO — оптимизатор Windows для игр с проверяемыми настройками и точным откатом.",
+  "version": "1.0.1",
+  "description": "BOOST PRO — игровой оптимизатор Windows. Правообладатель: Qashish16.",
   "main": "electron/main.cjs",
-  "author": "BOOST PRO",
+  "author": "Qashish16",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -26,7 +26,7 @@
   "build": {
     "appId": "com.novafps.optimizer",
     "productName": "BOOST PRO",
-    "copyright": "Copyright © 2026 BOOST PRO",
+    "copyright": "Copyright © 2026 Qashish16",
     "directories": {
       "output": "release"
     },
@@ -73,5 +73,10 @@
     "minimatch": "11.0.23",
     "semver": "7.8.6",
     "tar": "8.2.1"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Qashish16/-"
+  },
+  "homepage": "https://github.com/Qashish16/-"
 }
