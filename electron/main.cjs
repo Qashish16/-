@@ -352,6 +352,13 @@ ipcMain.handle('tweak:apply', async (_e, id) => {
             : item.kind === null && item.value === null));
       if (!valid) return { ok: false, output: 'Существующий снимок не соответствует схеме. Он сохранён без изменений; применение заблокировано.' };
       snapshot = saved.snapshot;
+      const current = await readTweakExpectedState(id);
+      if (!current.ok) return { ok: false, output: 'Не удалось прочитать фактическое состояние Windows. Снимок сохранён; изменение заблокировано.' };
+      if (current.enabled) return { ok: true, output: 'Параметр уже находится в требуемом состоянии Windows. Повторная запись не выполнялась; исходный снимок сохранён.' };
+      const beforeApply = await captureTweakSnapshot(id);
+      if (!beforeApply.ok || JSON.stringify(beforeApply.snapshot) !== JSON.stringify(snapshot)) {
+        return { ok: false, output: 'После создания снимка параметры были изменены вручную или другой программой. Автоматическое применение остановлено, чтобы не затереть эти изменения. Исходный снимок сохранён.' };
+      }
     } else {
       const captured = await captureTweakSnapshot(id);
       if (!captured.ok) return { ok: false, output: 'Изменения не применены: не удалось сохранить исходное состояние. ' + captured.output };
@@ -397,6 +404,9 @@ ipcMain.handle('tweak:revert', async (_e, id) => {
     try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
     catch { return { ok: false, output: 'Файл снимка повреждён. Он сохранён для ручной диагностики.' }; }
     if (saved.version !== 1 || saved.id !== id || !Array.isArray(saved.snapshot)) return { ok: false, output: 'Формат снимка не распознан. Файл сохранён.' };
+    const current = await readTweakExpectedState(id);
+    if (!current.ok) return { ok: false, output: 'Не удалось проверить текущее состояние Windows. Снимок сохранён; откат не выполнялся.' };
+    if (!current.enabled) return { ok: false, output: 'Текущее значение уже отличается от состояния, установленного BOOST PRO. Возможно, его изменили вручную или другой программой. Автоматический откат остановлен, снимок сохранён.' };
     const r = await restoreTweakSnapshot(id, saved.snapshot);
     if (r.ok) fs.unlinkSync(file);
     return r;
@@ -407,9 +417,24 @@ ipcMain.handle('tweak:revert', async (_e, id) => {
   }
 });
 
+async function readTweakExpectedState(id) {
+  const tweak = TWEAKS[id];
+  if (!tweak || !SAFE_REGISTRY_TWEAKS[id] || !tweak.check || tweak.expectOn === undefined) {
+    return { ok: false, enabled: false, output: 'Нет проверяемого фактического состояния для этого твика.' };
+  }
+  const command = '$v = ' + tweak.check + "; if ($null -eq $v) { Write-Output '__NULL__' } else { Write-Output ([string]$v) }";
+  const result = await runPS(command, 15000);
+  if (!result.ok) return { ok: false, enabled: false, output: result.output };
+  const actual = result.output.trim().split(/\\r?\\n/).pop();
+  return { ok: true, enabled: actual === String(tweak.expectOn), actual };
+}
+
 ipcMain.handle('tweak:states', async () => {
   const states = {};
-  for (const id of Object.keys(SAFE_REGISTRY_TWEAKS)) states[id] = fs.existsSync(snapshotPath(id));
+  for (const id of Object.keys(SAFE_REGISTRY_TWEAKS)) {
+    const actual = await readTweakExpectedState(id);
+    states[id] = actual.ok && actual.enabled;
+  }
   for (const [id, tweak] of Object.entries(TWEAKS)) {
     if (Array.isArray(tweak.serviceNames) && tweak.serviceNames.length) {
       states[id] = tweak.serviceNames.every(name => fs.existsSync(serviceSnapshot(name)));
