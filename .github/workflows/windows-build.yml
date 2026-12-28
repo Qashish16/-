@@ -1,0 +1,82 @@
+name: BOOST PRO — проверка и сборка Windows
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boost-pro-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@v4
+      - name: Установить Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Установить зависимости по lock-файлу
+        run: npm ci
+      - name: Проверить безопасность твиков и обновлятор
+        run: npm test
+      - name: Проверить зависимости
+        run: npm audit --audit-level=moderate
+      - name: Собрать интерфейс
+        run: npm run build
+      - name: Собрать установщик и Portable EXE
+        run: npm run dist:win
+      - name: Проверить EXE и создать SHA-256
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $version = $pkg.version
+          $expected = @(
+            "BOOST-PRO-Setup-$version.exe",
+            "BOOST-PRO-Portable-$version.exe"
+          )
+          foreach ($name in $expected) {
+            $file = Get-Item (Join-Path 'release' $name) -ErrorAction Stop
+            if ($file.Length -lt 1000000) { throw "Установщик слишком мал: $name" }
+            $stream = [IO.File]::OpenRead($file.FullName)
+            try { $m = $stream.ReadByte(); $z = $stream.ReadByte() } finally { $stream.Dispose() }
+            if ($m -ne 0x4D -or $z -ne 0x5A) { throw "Некорректный PE-файл: $name" }
+            Write-Host "$name — $($file.Length) байт"
+          }
+          $setup = Join-Path 'release' "BOOST-PRO-Setup-$version.exe"
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  BOOST-PRO-Setup-$version.exe" | Set-Content -Encoding ascii "$setup.sha256"
+          Write-Host "SHA-256 установщика: $hash"
+      - name: Сохранить артефакты сборки
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOOST-PRO-Windows-${{ github.event.pull_request.number && format('PR-{0}', github.event.pull_request.number) || github.ref_name }}
+          path: |
+            release/*.exe
+            release/*.sha256
+          if-no-files-found: error
+          retention-days: 30
+      - name: Опубликовать GitHub Release для автообновления
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $version = $pkg.version
+          if ($env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Тег $env:GITHUB_REF_NAME не совпадает с package.json version $version"
+          }
+          $setup = "release/BOOST-PRO-Setup-$version.exe"
+          $portable = "release/BOOST-PRO-Portable-$version.exe"
+          gh release create $env:GITHUB_REF_NAME $setup $portable "$setup.sha256" --title "BOOST PRO $version" --notes "BOOST PRO $version — обновление Windows-приложения. Настройки пользователя и снимки отката сохраняются отдельно от файлов программы."

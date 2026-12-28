@@ -1,0 +1,82 @@
+{
+  "name": "boost-pro",
+  "version": "1.0.1",
+  "description": "BOOST PRO — игровой оптимизатор Windows. Правообладатель: Qashish16.",
+  "main": "electron/main.cjs",
+  "author": "Qashish16",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "electron": "cross-env VITE_DEV_URL=http://localhost:5173 electron .",
+    "dev:desktop": "concurrently -k \"vite --port 5173\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_URL=http://localhost:5173 electron .\"",
+    "dist:win": "vite build && electron-builder --win --x64 --publish never",
+    "dist:dir": "vite build && electron-builder --win --dir --publish never",
+    "test": "node --test tests/tweaks.test.cjs tests/registry-snapshot.test.cjs tests/updater.test.cjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "vite": "^6.0.7",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.novafps.optimizer",
+    "productName": "BOOST PRO",
+    "copyright": "Copyright © 2026 Qashish16",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "shared/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "requestedExecutionLevel": "asInvoker",
+      "artifactName": "BOOST-PRO-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "BOOST PRO",
+      "runAfterFinish": true,
+      "allowElevation": false
+    },
+    "portable": {
+      "artifactName": "BOOST-PRO-Portable-${version}.${ext}"
+    }
+  },
+  "overrides": {
+    "minimatch": "11.0.23",
+    "semver": "7.8.6",
+    "tar": "8.2.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Qashish16/-"
+  },
+  "homepage": "https://github.com/Qashish16/-"
+}
