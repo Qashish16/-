@@ -291,7 +291,7 @@ async function runProfile(profileId) {
 async function revertAll() {
   const ids = Object.keys(state.enabled).filter(k => state.enabled[k] && TWEAK_BY_ID[k]?.status === 'ready');
   if (!ids.length) { toast('Откатывать нечего', 'Нет активных твиков', 'warn'); return; }
-  const ok = await confirmModal('Откатить всё?', `Будут восстановлены исходные значения ${ids.length} проверенных пользовательских твиков из индивидуальных снимков. Системные службы и сеть не изменяются.`, 'Откатить всё', true);
+  const ok = await confirmModal('Откатить всё?', `Будут восстановлены исходные значения ${ids.length} активных твиков, включая службы, управляемые BOOST PRO. Сетевые настройки не изменяются.`, 'Откатить всё', true);
   if (!ok) return;
   $('#modal-root').innerHTML = `<div class="modal-bg"><div class="modal"><h2>Откат всех твиков…</h2><div class="apply-list">${ids.map(id => `<div class="row" id="rrow-${id}"><span class="st">·</span><span>${esc(TWEAK_BY_ID[id]?.title || id)}</span></div>`).join('')}</div><div class="actions"><button class="btn primary hidden" id="revert-close">Закрыть</button></div></div></div>`;
   let failed = 0;
