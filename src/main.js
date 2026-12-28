@@ -168,7 +168,7 @@ async function checkForUpdates(showCurrent = true) {
         '<p>Текущая версия: <b>' + esc(result.currentVersion) + '</b><br>Новая версия: <b>' + esc(result.latestVersion) + '</b></p><p style="margin-top:12px">' + notes + '</p><p style="margin-top:12px;color:var(--muted)">Настройки, профили и снимки отката хранятся отдельно от файлов программы и не должны затрагиваться обновлением.</p>',
         'Скачать и установить'
       );
-      if (ok) await installAvailableUpdate();
+      if (ok) { updateBusy = false; await installAvailableUpdate(); }
     } else {
       latestUpdate = null;
       setUpdateButton('✓ Актуальная версия');
