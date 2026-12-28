@@ -107,7 +107,7 @@ Write-Output 'Исходные значения реестра восстано�
 
 const UPDATE_REPOSITORY = 'Qashish16/-';
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPOSITORY + '/releases/latest';
-const UPDATE_ALLOWED_HOSTS = new Set(['api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
+const UPDATE_ALLOWED_HOSTS = new Set(['api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com', 'objects.githubusercontent.com']);
 let updateCheckInFlight = false;
 
 function compareVersions(a, b) {
