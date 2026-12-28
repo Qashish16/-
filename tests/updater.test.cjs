@@ -40,3 +40,9 @@ test('tagged release workflow creates setup checksum asset for updater', () => {
   assert.match(workflow, /\.sha256/);
   assert.match(workflow, /gh release create/);
 });
+
+
+test('BOOST PRO ships as one edition without a separate PRO mode or activation gate', () => {
+  assert.match(renderer, /BOOST PRO/);
+  assert.doesNotMatch(renderer, /id="pro-badge"|Активация PRO|openLicenseModal/);
+});
