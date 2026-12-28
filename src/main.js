@@ -391,7 +391,7 @@ function buildShell() {
   document.body.classList.toggle('web', !IS_ELECTRON);
   $('#app').innerHTML = `
   <div class="titlebar">
-    <div class="tb-logo"><span class="bolt">⚡</span><span>BOOST PRO<small>OPTIMIZER · WINDOWS</small></span></div>
+    <div class="tb-logo"><span class="bolt">⚡</span><span>BOOST PRO<small>ОПТИМИЗАТОР WINDOWS · QASHISH16</small></span></div>
     <div class="tb-spacer"></div>
     ${IS_ELECTRON ? `<span class="tb-badge" id="admin-badge">ПРОВЕРКА ПРАВ…</span><button class="tb-update" id="update-btn" title="Проверить обновления">↻ Обновления</button>` : `<span class="tb-badge demo">ВЕБ-ПРЕВЬЮ</span>`}
     <span class="tb-badge pro" id="pro-badge" style="cursor:pointer" title="Активация PRO">★ PRO</span>
@@ -780,26 +780,15 @@ async function detectGamesUI(force = false) {
 function openLicenseModal() {
   $('#modal-root').innerHTML = `
   <div class="modal-bg" id="lic-bg"><div class="modal" style="width:min(470px,92vw)">
-    <h2>★ BOOST PRO <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">PRO</span></h2>
-    <p>Активируйте ключ PRO, чтобы снять ограничение триала и получить все будущие обновления. Введите ключ формата <b style="color:#fff">BOOST-XXXX-XXXX-XXXX</b>, который придёт после оплаты.</p>
-    <input class="txt" id="lic-key" placeholder="BOOST-XXXX-XXXX-XXXX" style="margin-top:16px;font-family:Consolas,monospace;letter-spacing:.08em">
-    <p id="lic-msg" style="margin-top:10px;min-height:18px"></p>
-    <div class="actions"><button class="btn ghost" id="lic-close">Закрыть</button><button class="btn primary" id="lic-activate">Активировать</button></div>
-    <p style="font-size:11.5px;margin-top:10px">Продавец подключает проверку ключей провайдера (Gumroad / Plati / LicenseSpring) в файле <b style="color:#fff">electron/main.cjs</b> — см. README, раздел «Продажа».</p>
+    <h2>BOOST PRO <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">PRO</span></h2>
+    <p>Правообладатель программы — <b style="color:#fff">Qashish16</b>.</p>
+    <p style="margin-top:10px">Система коммерческих лицензий и онлайн-проверка ключей пока не подключены. Не вводите и не оплачивайте ключи через эту версию.</p>
+    <p style="margin-top:10px">Проверка и установка обновлений BOOST PRO доступны в кнопке «Обновления» и не требуют лицензионного ключа.</p>
+    <div class="actions"><button class="btn primary" id="lic-close">Закрыть</button></div>
   </div></div>`;
   const close = () => { $('#modal-root').innerHTML = ''; };
   $('#lic-close').onclick = close;
   $('#lic-bg').onclick = (e) => { if (e.target.id === 'lic-bg') close(); };
-  $('#lic-activate').onclick = () => {
-    const v = $('#lic-key').value.trim().toUpperCase();
-    const msg = $('#lic-msg');
-    if (/^BOOST-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(v)) {
-      msg.innerHTML = '<span style="color:#fcd34d">Формат ключа корректный, но серверная проверка лицензии не подключена. Ключ НЕ активирован.</span>';
-      log('Проверен только формат PRO-ключа; активация не выполнена.', 'warn');
-    } else {
-      msg.innerHTML = '<span style="color:#fb8fa5">Ключ не подходит под формат BOOST-XXXX-XXXX-XXXX. Для боевой версии подключите серверную проверку провайдера лицензий.</span>';
-    }
-  };
 }
 
 /* ============================================================ Real-time stats + chart */
