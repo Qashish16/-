@@ -257,6 +257,11 @@ ipcMain.handle('tweak:revert', async (_e, id) => {
 ipcMain.handle('tweak:states', async () => {
   const states = {};
   for (const id of Object.keys(SAFE_REGISTRY_TWEAKS)) states[id] = fs.existsSync(snapshotPath(id));
+  for (const [id, tweak] of Object.entries(TWEAKS)) {
+    if (Array.isArray(tweak.serviceNames) && tweak.serviceNames.length) {
+      states[id] = tweak.serviceNames.every(name => fs.existsSync(serviceSnapshot(name)));
+    }
+  }
   return states;
 });
 
