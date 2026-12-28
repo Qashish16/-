@@ -150,7 +150,7 @@ async function checkForUpdates(showCurrent = true) {
   try {
     const result = await API.checkForUpdates();
     if (!result?.ok) {
-      toast('Не удалось проверить обновления', result?.message || 'Проверьте подключение к интернету.', 'err');
+      if (showCurrent) toast('Не удалось проверить обновления', result?.message || 'Проверьте подключение к интернету.', 'err');
       setUpdateButton('↻ Обновления');
       return;
     }
@@ -176,7 +176,7 @@ async function checkForUpdates(showCurrent = true) {
       setTimeout(() => setUpdateButton('↻ Обновления'), 5000);
     }
   } catch (error) {
-    toast('Ошибка обновления', error.message || 'Не удалось проверить обновления.', 'err');
+    if (showCurrent) toast('Ошибка обновления', error.message || 'Не удалось проверить обновления.', 'err');
     setUpdateButton('↻ Обновления');
   } finally {
     updateBusy = false;
