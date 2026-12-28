@@ -133,6 +133,81 @@ function log(msg, type = '') {
   const body = $('.log-body'); if (body) body.scrollTop = body.scrollHeight;
   const bar = $('.logbar'); if (bar && !bar.classList.contains('open')) { /* keep closed */ }
 }
+
+let latestUpdate = null;
+let updateBusy = false;
+function setUpdateButton(label, available = false, disabled = false) {
+  const button = $('#update-btn');
+  if (!button) return;
+  button.textContent = label;
+  button.classList.toggle('available', available);
+  button.disabled = disabled;
+}
+async function checkForUpdates(showCurrent = true) {
+  if (!IS_ELECTRON || updateBusy) return;
+  updateBusy = true;
+  setUpdateButton('Проверка…', false, true);
+  try {
+    const result = await API.checkForUpdates();
+    if (!result?.ok) {
+      toast('Не удалось проверить обновления', result?.message || 'Проверьте подключение к интернету.', 'err');
+      setUpdateButton('↻ Обновления');
+      return;
+    }
+    if (result.portable) {
+      toast('Portable-версия', result.message || 'Для автообновления установите версию Setup.', 'warn');
+      setUpdateButton('↻ Обновления');
+      return;
+    }
+    if (result.available) {
+      latestUpdate = result;
+      setUpdateButton('Обновить до ' + result.latestVersion, true);
+      const notes = esc(result.notes || 'Описание изменений не опубликовано.').replace(/\r?\n/g, '<br>');
+      const ok = await confirmModal(
+        'Доступно обновление BOOST PRO ' + esc(result.latestVersion),
+        '<p>Текущая версия: <b>' + esc(result.currentVersion) + '</b><br>Новая версия: <b>' + esc(result.latestVersion) + '</b></p><p style="margin-top:12px">' + notes + '</p><p style="margin-top:12px;color:var(--muted)">Настройки, профили и снимки отката хранятся отдельно от файлов программы и не должны затрагиваться обновлением.</p>',
+        'Скачать и установить'
+      );
+      if (ok) await installAvailableUpdate();
+    } else {
+      latestUpdate = null;
+      setUpdateButton('✓ Актуальная версия');
+      if (showCurrent) toast('Обновлений нет', 'Установлена последняя версия BOOST PRO ' + (result.currentVersion || ''));
+      setTimeout(() => setUpdateButton('↻ Обновления'), 5000);
+    }
+  } catch (error) {
+    toast('Ошибка обновления', error.message || 'Не удалось проверить обновления.', 'err');
+    setUpdateButton('↻ Обновления');
+  } finally {
+    updateBusy = false;
+    const b = $('#update-btn');
+    if (b) b.disabled = false;
+  }
+}
+async function installAvailableUpdate() {
+  if (!IS_ELECTRON || updateBusy) return;
+  updateBusy = true;
+  setUpdateButton('Скачивание…', true, true);
+  log('Загрузка обновления BOOST PRO…');
+  try {
+    const result = await API.installUpdate();
+    if (result?.ok) {
+      toast('Обновление подготовлено', result.message || 'Запускается установщик.');
+      log(result.message || 'Установщик запущен.', 'ok');
+    } else {
+      toast('Не удалось установить обновление', result?.message || 'Проверьте журнал.', 'err');
+      setUpdateButton('↻ Обновления');
+    }
+  } catch (error) {
+    toast('Ошибка установки', error.message || 'Не удалось установить обновление.', 'err');
+    setUpdateButton('↻ Обновления');
+  } finally {
+    updateBusy = false;
+    const b = $('#update-btn');
+    if (b) b.disabled = false;
+  }
+}
+
 function toast(title, text = '', kind = 'ok') {
   const wrap = $('#toasts');
   const el = document.createElement('div');
@@ -318,7 +393,7 @@ function buildShell() {
   <div class="titlebar">
     <div class="tb-logo"><span class="bolt">⚡</span><span>BOOST PRO<small>OPTIMIZER · WINDOWS</small></span></div>
     <div class="tb-spacer"></div>
-    ${IS_ELECTRON ? `<span class="tb-badge" id="admin-badge">ПРОВЕРКА ПРАВ…</span>` : `<span class="tb-badge demo">WEB-ПРЕВЬЮ · В .EXE ВСЁ РАБОТАЕТ ПО-НАСТОЯЩЕМУ</span>`}
+    ${IS_ELECTRON ? `<span class="tb-badge" id="admin-badge">ПРОВЕРКА ПРАВ…</span><button class="tb-update" id="update-btn" title="Проверить обновления">↻ Обновления</button>` : `<span class="tb-badge demo">ВЕБ-ПРЕВЬЮ</span>`}
     <span class="tb-badge pro" id="pro-badge" style="cursor:pointer" title="Активация PRO">★ PRO</span>
     <div class="winbtns" id="winbtns">
       <button class="winbtn" id="wb-min" title="Свернуть">—</button>
@@ -361,6 +436,7 @@ function buildShell() {
   $('#wb-max').onclick = () => IS_ELECTRON ? API.maximize() : toast('Web-превью', 'В .exe версии окно разворачивается');
   $('#wb-close').onclick = () => IS_ELECTRON ? API.close() : toast('Web-превью', 'В .exe версии приложение закрывается');
   $('#pro-badge').onclick = openLicenseModal;
+  if (IS_ELECTRON) $('#update-btn').onclick = () => latestUpdate ? installAvailableUpdate() : checkForUpdates(true);
   $('#log-head').onclick = (e) => { if (!e.target.closest('button')) $('#logbar').classList.toggle('open'); };
   $$('[data-nav]').forEach(b => b.onclick = () => { state.page = b.dataset.nav; state._gamesLoaded = false; if (b.dataset.nav !== 'all') { state.search = ''; const s = $('#global-search'); if (s) s.value = ''; } renderPage(); });
 }
@@ -837,6 +913,10 @@ async function init() {
   if (localStorage.getItem('nova-license')) log('PRO лицензия активирована на этом ПК', 'ok');
 
   // Live updates
+  if (IS_ELECTRON) {
+    API.onUpdateProgress?.((info) => log(info?.message || 'Обновление…'));
+    setTimeout(() => checkForUpdates(false), 8000);
+  }
   statsLoop();
   setInterval(statsLoop, IS_ELECTRON ? 2500 : 1200);
   if (IS_ELECTRON) {
