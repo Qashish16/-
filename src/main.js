@@ -394,7 +394,6 @@ function buildShell() {
     <div class="tb-logo"><span class="bolt">⚡</span><span>BOOST PRO<small>ОПТИМИЗАТОР WINDOWS · QASHISH16</small></span></div>
     <div class="tb-spacer"></div>
     ${IS_ELECTRON ? `<span class="tb-badge" id="admin-badge">ПРОВЕРКА ПРАВ…</span><button class="tb-update" id="update-btn" title="Проверить обновления">↻ Обновления</button>` : `<span class="tb-badge demo">ВЕБ-ПРЕВЬЮ</span>`}
-    <span class="tb-badge pro" id="pro-badge" style="cursor:pointer" title="Активация PRO">★ PRO</span>
     <div class="winbtns" id="winbtns">
       <button class="winbtn" id="wb-min" title="Свернуть">—</button>
       <button class="winbtn" id="wb-max" title="Развернуть">▢</button>
@@ -435,7 +434,6 @@ function buildShell() {
   $('#wb-min').onclick = () => IS_ELECTRON ? API.minimize() : toast('Web-превью', 'В .exe версии окно сворачивается как обычно');
   $('#wb-max').onclick = () => IS_ELECTRON ? API.maximize() : toast('Web-превью', 'В .exe версии окно разворачивается');
   $('#wb-close').onclick = () => IS_ELECTRON ? API.close() : toast('Web-превью', 'В .exe версии приложение закрывается');
-  $('#pro-badge').onclick = openLicenseModal;
   if (IS_ELECTRON) $('#update-btn').onclick = () => latestUpdate ? installAvailableUpdate() : checkForUpdates(true);
   $('#log-head').onclick = (e) => { if (!e.target.closest('button')) $('#logbar').classList.toggle('open'); };
   $$('[data-nav]').forEach(b => b.onclick = () => { state.page = b.dataset.nav; state._gamesLoaded = false; if (b.dataset.nav !== 'all') { state.search = ''; const s = $('#global-search'); if (s) s.value = ''; } renderPage(); });
@@ -774,21 +772,6 @@ async function detectGamesUI(force = false) {
     if (state.page === 'gaming' && (force || changed)) renderPage(true);
     if (force) log(`Игр обнаружено: ${state.games.length}`, state.games.length ? 'ok' : 'warn');
   } catch (e) { log('Ошибка детекта игр: ' + e.message, 'err'); }
-}
-
-/* License modal (PRO activation placeholder for the paid build) */
-function openLicenseModal() {
-  $('#modal-root').innerHTML = `
-  <div class="modal-bg" id="lic-bg"><div class="modal" style="width:min(470px,92vw)">
-    <h2>BOOST PRO <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">PRO</span></h2>
-    <p>Правообладатель программы — <b style="color:#fff">Qashish16</b>.</p>
-    <p style="margin-top:10px">Система коммерческих лицензий и онлайн-проверка ключей пока не подключены. Не вводите и не оплачивайте ключи через эту версию.</p>
-    <p style="margin-top:10px">Проверка и установка обновлений BOOST PRO доступны в кнопке «Обновления» и не требуют лицензионного ключа.</p>
-    <div class="actions"><button class="btn primary" id="lic-close">Закрыть</button></div>
-  </div></div>`;
-  const close = () => { $('#modal-root').innerHTML = ''; };
-  $('#lic-close').onclick = close;
-  $('#lic-bg').onclick = (e) => { if (e.target.id === 'lic-bg') close(); };
 }
 
 /* ============================================================ Real-time stats + chart */
