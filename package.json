@@ -1,6 +1,6 @@
 {
   "name": "boost-pro",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "BOOST PRO — игровой оптимизатор Windows. Правообладатель: Qashish16.",
   "main": "electron/main.cjs",
   "author": "Qashish16",
