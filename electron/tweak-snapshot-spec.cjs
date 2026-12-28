@@ -1,4 +1,13 @@
 module.exports = Object.freeze({
+  'game-dvr-off': [
+    { path: 'HKCU:\\System\\GameConfigStore', name: 'GameDVR_Enabled', type: 'DWord' },
+    { path: 'HKCU:\\System\\GameConfigStore', name: 'GameDVR_FSEBehaviorMode', type: 'DWord' },
+    { path: 'HKCU:\\System\\GameConfigStore', name: 'GameDVR_HonorUserFSEBehaviorMode', type: 'DWord' },
+    { path: 'HKCU:\\System\\GameConfigStore', name: 'GameDVR_EFSEFeatureFlags', type: 'DWord' },
+  ],
+  'directx-global-high': [
+    { path: 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences', name: 'DirectXUserGlobalSettings', type: 'String' },
+  ],
   'game-mode-on': [
     { path: 'HKCU:\\Software\\Microsoft\\GameBar', name: 'AllowAutoGameMode', type: 'DWord' },
     { path: 'HKCU:\\Software\\Microsoft\\GameBar', name: 'AutoGameModeEnabled', type: 'DWord' },
