@@ -13,7 +13,7 @@
     "dev:desktop": "concurrently -k \"vite --port 5173\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_URL=http://localhost:5173 electron .\"",
     "dist:win": "vite build && electron-builder --win --x64 --publish never",
     "dist:dir": "vite build && electron-builder --win --dir --publish never",
-    "test": "node --test tests/tweaks.test.cjs tests/registry-snapshot.test.cjs"
+    "test": "node --test tests/tweaks.test.cjs tests/registry-snapshot.test.cjs tests/updater.test.cjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
