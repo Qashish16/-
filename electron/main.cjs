@@ -2,7 +2,9 @@
  * Only allowlisted HKCU tweaks with per-machine snapshots can currently be applied.
  * Other system, network, service and BCD changes remain blocked pending audit. */
 const { app, BrowserWindow, ipcMain, dialog, shell, powerMonitor } = require('electron');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const https = require('https');
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -102,6 +104,111 @@ Write-Output 'Исходные значения реестра восстано�
   return { ok: true, output: 'Исходные значения восстановлены и проверены.' };
 }
 
+
+const UPDATE_REPOSITORY = 'Qashish16/-';
+const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPOSITORY + '/releases/latest';
+const UPDATE_ALLOWED_HOSTS = new Set(['api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
+let updateCheckInFlight = false;
+
+function compareVersions(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map(x => Number.parseInt(x, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map(x => Number.parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
+}
+
+function requestHttpsBuffer(rawUrl, maxBytes = 8 * 1024 * 1024, redirects = 4) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try { parsed = new URL(rawUrl); } catch { reject(new Error('Ссылка обновления некорректна.')); return; }
+    if (parsed.protocol !== 'https:' || !UPDATE_ALLOWED_HOSTS.has(parsed.hostname)) {
+      reject(new Error('Источник обновления не входит в список доверенных доменов.'));
+      return;
+    }
+    const req = https.get(parsed, {
+      headers: { 'User-Agent': 'BOOST-PRO-Updater', 'Accept': 'application/vnd.github+json' },
+      timeout: 120000,
+    }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+        res.resume();
+        const next = new URL(res.headers.location, parsed).toString();
+        requestHttpsBuffer(next, maxBytes, redirects - 1).then(resolve, reject);
+        return;
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error('Сервер обновлений ответил HTTP ' + res.statusCode + '.'));
+        return;
+      }
+      const declared = Number(res.headers['content-length'] || 0);
+      if (declared > maxBytes) {
+        res.destroy();
+        reject(new Error('Файл обновления превышает допустимый размер.'));
+        return;
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', chunk => {
+        total += chunk.length;
+        if (total > maxBytes) {
+          req.destroy(new Error('Файл обновления превышает допустимый размер.'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('Истекло время ожидания сервера обновлений.')));
+    req.on('error', reject);
+  });
+}
+
+async function getLatestRelease() {
+  const raw = await requestHttpsBuffer(UPDATE_API, 2 * 1024 * 1024);
+  let release;
+  try { release = JSON.parse(raw.toString('utf8')); }
+  catch { throw new Error('Сервер обновлений вернул некорректный ответ.'); }
+  if (!release || release.draft || release.prerelease || !/^v?\d+\.\d+\.\d+$/.test(release.tag_name || '')) {
+    throw new Error('Последний релиз BOOST PRO не найден или имеет неподдерживаемую версию.');
+  }
+  return release;
+}
+
+async function inspectLatestUpdate() {
+  if (!app.isPackaged) return { ok: true, packaged: false, currentVersion: app.getVersion(), available: false, message: 'Проверка обновлений доступна в установленной Windows-версии.' };
+  if (process.env.PORTABLE_EXECUTABLE_FILE) {
+    return { ok: true, packaged: true, portable: true, currentVersion: app.getVersion(), available: false, message: 'Автоустановка доступна для версии, установленной через Setup. Portable EXE обновляется заменой файла.' };
+  }
+  if (updateCheckInFlight) return { ok: false, message: 'Проверка обновлений уже выполняется.' };
+  updateCheckInFlight = true;
+  try {
+    const release = await getLatestRelease();
+    const version = release.tag_name.replace(/^v/i, '');
+    const currentVersion = app.getVersion();
+    const setupName = 'BOOST-PRO-Setup-' + version + '.exe';
+    const checksumName = setupName + '.sha256';
+    const setup = (release.assets || []).find(a => a.name === setupName);
+    const checksum = (release.assets || []).find(a => a.name === checksumName);
+    if (!setup || !checksum) throw new Error('Релиз найден, но установщик или контрольная SHA-256 сумма отсутствуют.');
+    return {
+      ok: true, packaged: true, currentVersion, latestVersion: version,
+      available: compareVersions(version, currentVersion) > 0,
+      releaseUrl: release.html_url, notes: String(release.body || '').slice(0, 12000),
+      publishedAt: release.published_at || null,
+      assetUrl: setup.browser_download_url, checksumUrl: checksum.browser_download_url,
+      assetSize: setup.size,
+    };
+  } catch (error) {
+    return { ok: false, currentVersion: app.getVersion(), message: error.message };
+  } finally {
+    updateCheckInFlight = false;
+  }
+}
+
 let win = null;
 let gameTimer = null;
 let ramTimer = null;
@@ -167,6 +274,52 @@ function createWindow() {
 }
 
 // ---------- IPC ----------
+
+ipcMain.handle('updates:check', async () => inspectLatestUpdate());
+
+ipcMain.handle('updates:install', async () => {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) {
+    return { ok: false, message: 'Автоустановка доступна только для установленной версии BOOST PRO.' };
+  }
+  try {
+    const release = await getLatestRelease();
+    const version = release.tag_name.replace(/^v/i, '');
+    if (compareVersions(version, app.getVersion()) <= 0) return { ok: false, message: 'Установлена последняя версия BOOST PRO.' };
+    const setupName = 'BOOST-PRO-Setup-' + version + '.exe';
+    const checksumName = setupName + '.sha256';
+    const setup = (release.assets || []).find(a => a.name === setupName);
+    const checksumAsset = (release.assets || []).find(a => a.name === checksumName);
+    if (!setup || !checksumAsset || setup.size < 1000000 || setup.size > 400 * 1024 * 1024) {
+      return { ok: false, message: 'Установщик или его контрольная сумма отсутствуют либо имеют недопустимый размер.' };
+    }
+    if (win) win.webContents.send('updates:progress', { stage: 'download', percent: 0, message: 'Скачивание установщика…' });
+    const [installer, checksumBuffer] = await Promise.all([
+      requestHttpsBuffer(setup.browser_download_url, 400 * 1024 * 1024),
+      requestHttpsBuffer(checksumAsset.browser_download_url, 4096),
+    ]);
+    if (installer.length !== setup.size) throw new Error('Размер скачанного установщика не совпадает с размером релиза.');
+    const checksumText = checksumBuffer.toString('utf8').trim();
+    const expectedHash = checksumText.match(/\b([a-f0-9]{64})\b/i)?.[1]?.toLowerCase();
+    const namedCorrectly = checksumText.includes(setupName);
+    if (!expectedHash || !namedCorrectly) throw new Error('Файл контрольной суммы имеет неверный формат.');
+    const actualHash = crypto.createHash('sha256').update(installer).digest('hex');
+    if (actualHash !== expectedHash) throw new Error('SHA-256 не совпадает. Установка отменена.');
+    const tempDir = path.join(app.getPath('temp'), 'BOOST-PRO-Updates');
+    fs.mkdirSync(tempDir, { recursive: true });
+    const installerPath = path.join(tempDir, setupName);
+    const tempPath = installerPath + '.download';
+    fs.writeFileSync(tempPath, installer, { flag: 'w' });
+    fs.renameSync(tempPath, installerPath);
+    if (win) win.webContents.send('updates:progress', { stage: 'ready', percent: 100, message: 'Проверка пройдена. Запуск установщика…' });
+    const child = spawn(installerPath, [], { detached: true, stdio: 'ignore', windowsHide: false });
+    child.unref();
+    setTimeout(() => app.quit(), 500);
+    return { ok: true, message: 'Установщик запущен. Следуй инструкциям мастера установки; настройки BOOST PRO сохраняются.' };
+  } catch (error) {
+    return { ok: false, message: error.message || 'Не удалось установить обновление.' };
+  }
+});
+
 ipcMain.on('win:minimize', () => win && win.minimize());
 ipcMain.on('win:maximize', () => {
   if (!win) return;
