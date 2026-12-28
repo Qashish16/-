@@ -17,9 +17,15 @@ test('tweak IDs are unique and every tweak has explicit status', () => {
   }
 });
 
-test('only explicitly snapshotted per-user registry tweaks are enabled', () => {
+test('enabled registry tweaks have exact HKCU snapshots; service toggles use service snapshots', () => {
+  const serviceIds = data.tweaks.filter(t => Array.isArray(t.serviceNames) && t.serviceNames.length).map(t => t.id).sort();
   const readyIds = data.tweaks.filter(t => t.status === 'ready').map(t => t.id).sort();
-  assert.deepEqual(readyIds, Object.keys(snapshotSpec).sort());
+  assert.deepEqual(readyIds, [...Object.keys(snapshotSpec), ...serviceIds].sort());
+  for (const id of serviceIds) {
+    const tweak = data.tweaks.find(t => t.id === id);
+    assert.equal(tweak.category, 'services');
+    assert.ok(tweak.serviceNames.length > 0);
+  }
   for (const [id, entries] of Object.entries(snapshotSpec)) {
     assert.ok(entries.length > 0, `empty snapshot spec: ${id}`);
     for (const entry of entries) {
