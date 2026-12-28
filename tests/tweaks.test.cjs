@@ -111,3 +111,16 @@ test('unreviewed tweaks are rendered as locked labels, not fake clickable switch
 test('monitoring defaults match the UI defaults', () => {
   assert.match(mainSource, /DEFAULT_CONFIG = Object\.freeze\(\{ autoGameMode: true, autoBoost: true/);
 });
+
+
+test('toggle state is read from live Windows registry values, not snapshot-file existence', () => {
+  assert.match(mainSource, /async function readTweakExpectedState/);
+  assert.match(mainSource, /states\[id\] = actual\.ok && actual\.enabled/);
+  assert.doesNotMatch(mainSource, /states\[id\] = fs\.existsSync\(snapshotPath\(id\)\)/);
+});
+
+test('reapply and rollback refuse to overwrite changes made outside BOOST PRO', () => {
+  assert.match(mainSource, /параметры были изменены вручную или другой программой/);
+  assert.match(mainSource, /Автоматический откат остановлен, снимок сохранён/);
+  assert.match(mainSource, /Параметр уже находится в требуемом состоянии Windows/);
+});
