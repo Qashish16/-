@@ -285,10 +285,13 @@ async function applyCore(id, on) {
       r = on ? await API.applyTweak(id) : await API.revertTweak(id);
     }
     if (r && r.ok) {
-      state.enabled[id] = on;
-      state.appliedAt[id] = new Date().toLocaleString('ru-RU');
+      const liveStates = await API.getTweakStates().catch(() => null);
+      state.enabled[id] = liveStates && Object.prototype.hasOwnProperty.call(liveStates, id)
+        ? !!liveStates[id] : on;
+      if (state.enabled[id]) state.appliedAt[id] = new Date().toLocaleString('ru-RU');
+      else delete state.appliedAt[id];
       persistUI();
-      log(`✓ ${tweak.title} — ${r.output || (on ? 'включён' : 'отключён')}`, 'ok');
+      log(`✓ ${tweak.title} — ${r.output || (state.enabled[id] ? 'целевое состояние подтверждено' : 'исходное состояние восстановлено')}`, 'ok');
       if (id === 'standby-auto-clean') { state.config.standbyAutoClean = on; await API.setConfig({ standbyAutoClean: on }); }
     } else {
       log(`✗ ${tweak.title}: ${r?.output || 'ошибка'}`, 'err');
@@ -324,8 +327,10 @@ async function toggleTweak(id) {
     if (!ok) return;
   }
   const r = await applyCore(id, next);
-  if (r.ok) toast(next ? 'Твик включён' : 'Твик отключён', t.title);
-  else toast('Не удалось применить', r.output || 'Проверьте права доступа; для этой операции администратор не требуется', 'err');
+  if (r.ok) {
+    if (state.enabled[id]) toast('Параметр активен', r.output || t.title);
+    else toast('Исходное состояние восстановлено', r.output || t.title);
+  } else toast('Не удалось применить', r.output || 'Проверьте права доступа; для этой операции администратор не требуется', 'err');
 }
 
 /* Profile apply modal with live progress */
