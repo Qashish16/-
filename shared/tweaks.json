@@ -92,12 +92,11 @@
       "desc": "Windows перестаёт писать gameplay в фоне — освобождаются GPU и диск, пропадают статтеры при записи.",
       "risk": "safe",
       "weight": 10,
-      "apply": "$g='HKCU:\\System\\GameConfigStore'; New-ItemProperty -Path $g -Name 'GameDVR_Enabled' -Value 0 -PropertyType DWord -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_FSEBehaviorMode' -Value 2 -PropertyType DWord -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_HonorUserFSEBehaviorMode' -Value 1 -PropertyType DWord -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_EFSEFeatureFlags' -Value 0 -PropertyType DWord -Force | Out-Null; New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR' -Force | Out-Null; New-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR' -Name 'AllowGameDVR' -Value 0 -PropertyType DWord -Force | Out-Null; Write-Output 'GameDVR off'",
-      "revert": "$g='HKCU:\\System\\GameConfigStore'; New-ItemProperty -Path $g -Name 'GameDVR_Enabled' -Value 1 -PropertyType DWord -Force | Out-Null; Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR' -Name 'AllowGameDVR' -ErrorAction SilentlyContinue; Write-Output 'GameDVR restored'",
+      "apply": "$g='HKCU:\\System\\GameConfigStore'; New-Item -Path $g -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_Enabled' -Value 0 -PropertyType DWord -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_FSEBehaviorMode' -Value 2 -PropertyType DWord -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_HonorUserFSEBehaviorMode' -Value 1 -PropertyType DWord -Force | Out-Null; New-ItemProperty -Path $g -Name 'GameDVR_EFSEFeatureFlags' -Value 0 -PropertyType DWord -Force | Out-Null; Write-Output 'GameDVR off for current user'",
+      "revert": "$g='HKCU:\\System\\GameConfigStore'; New-ItemProperty -Path $g -Name 'GameDVR_Enabled' -Value 1 -PropertyType DWord -Force | Out-Null; Write-Output 'GameDVR user settings reset; exact snapshot restore follows'",
       "check": "(Get-ItemProperty -Path 'HKCU:\\System\\GameConfigStore' -Name 'GameDVR_Enabled' -ErrorAction SilentlyContinue).GameDVR_Enabled",
       "expectOn": "0",
-      "status": "disabled",
-      "statusReason": "Временно заблокирован: для этого твика ещё не реализован и не проверен точный откат исходного состояния."
+      "status": "ready"
     },
     {
       "id": "mmcss-games-priority",
@@ -152,8 +151,7 @@
       "revert": "Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -Name 'DirectXUserGlobalSettings' -ErrorAction SilentlyContinue; Write-Output 'DirectX global settings removed'",
       "check": "(Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -Name 'DirectXUserGlobalSettings' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings",
       "expectOn": "SwapEffectUpgradeEnable=1;",
-      "status": "disabled",
-      "statusReason": "Временно заблокирован: для этого твика ещё не реализован и не проверен точный откат исходного состояния."
+      "status": "ready"
     },
     {
       "id": "nagle-off",
@@ -362,8 +360,10 @@
       "revert": "sc.exe config SysMain start= auto; net start SysMain; Write-Output 'SysMain restored'",
       "check": "(Get-Service SysMain -ErrorAction SilentlyContinue).StartType",
       "expectOn": "Disabled",
-      "status": "disabled",
-      "statusReason": "Временно заблокирован: для этого твика ещё не реализован и не проверен точный откат исходного состояния."
+      "status": "ready",
+      "serviceNames": [
+        "SysMain"
+      ]
     },
     {
       "id": "svc-search-off",
@@ -376,8 +376,10 @@
       "revert": "sc.exe config WSearch start= auto; net start WSearch; Write-Output 'WSearch restored'",
       "check": "(Get-Service WSearch -ErrorAction SilentlyContinue).StartType",
       "expectOn": "Disabled",
-      "status": "disabled",
-      "statusReason": "Временно заблокирован: для этого твика ещё не реализован и не проверен точный откат исходного состояния."
+      "status": "ready",
+      "serviceNames": [
+        "WSearch"
+      ]
     },
     {
       "id": "svc-xbox-off",
@@ -390,8 +392,12 @@
       "revert": "@('XboxGipSvc','XblGameSave','XboxNetApiSvc') | ForEach-Object { sc.exe config $_ start= demand; net start $_ }; Write-Output 'Xbox services restored'",
       "check": "(Get-Service XboxGipSvc -ErrorAction SilentlyContinue).StartType",
       "expectOn": "Disabled",
-      "status": "disabled",
-      "statusReason": "Временно заблокирован: для этого твика ещё не реализован и не проверен точный откат исходного состояния."
+      "status": "ready",
+      "serviceNames": [
+        "XboxGipSvc",
+        "XblGameSave",
+        "XboxNetApiSvc"
+      ]
     },
     {
       "id": "svc-spooler-off",
@@ -404,8 +410,10 @@
       "revert": "sc.exe config Spooler start= auto; net start Spooler; Write-Output 'Spooler restored'",
       "check": "(Get-Service Spooler -ErrorAction SilentlyContinue).StartType",
       "expectOn": "Disabled",
-      "status": "disabled",
-      "statusReason": "Временно заблокирован: для этого твика ещё не реализован и не проверен точный откат исходного состояния."
+      "status": "ready",
+      "serviceNames": [
+        "Spooler"
+      ]
     },
     {
       "id": "svc-maps-off",
