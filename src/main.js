@@ -180,7 +180,35 @@ async function applyCore(id, on) {
   state.busyTweaks.add(id); refreshSwitch(id);
   log(on ? `Применение: ${tweak.title} …` : `Откат: ${tweak.title} …`);
   try {
-    const r = on ? await API.applyTweak(id) : await API.revertTweak(id);
+    let r;
+    if (Array.isArray(tweak.serviceNames) && tweak.serviceNames.length) {
+      const changed = [];
+      if (on) {
+        for (const name of tweak.serviceNames) {
+          const result = await API.setService(name, 'disabled');
+          if (!result?.ok) {
+            const rollback = [];
+            for (const done of changed.reverse()) {
+              const restored = await API.setService(done, 'restore');
+              if (!restored?.ok) rollback.push(done);
+            }
+            r = { ok: false, output: `Не удалось отключить службу ${name}. ${result?.output || ''}${rollback.length ? ' Не удалось автоматически восстановить: ' + rollback.join(', ') : ' Предыдущие изменения отменены.'}` };
+            break;
+          }
+          changed.push(name);
+        }
+        if (!r) r = { ok: true, output: 'Службы отключены; исходные типы запуска и состояния сохранены.' };
+      } else {
+        const errors = [];
+        for (const name of tweak.serviceNames) {
+          const result = await API.setService(name, 'restore');
+          if (!result?.ok) errors.push(`${name}: ${result?.output || 'ошибка отката'}`);
+        }
+        r = errors.length ? { ok: false, output: 'Не все службы восстановлены. Повторите откат: ' + errors.join(' | ') } : { ok: true, output: 'Исходные типы запуска и состояния служб восстановлены.' };
+      }
+    } else {
+      r = on ? await API.applyTweak(id) : await API.revertTweak(id);
+    }
     if (r && r.ok) {
       state.enabled[id] = on;
       state.appliedAt[id] = new Date().toLocaleString('ru-RU');
