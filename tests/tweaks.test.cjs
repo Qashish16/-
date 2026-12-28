@@ -124,3 +124,8 @@ test('reapply and rollback refuse to overwrite changes made outside BOOST PRO', 
   assert.match(mainSource, /Автоматический откат остановлен, снимок сохранён/);
   assert.match(mainSource, /Параметр уже находится в требуемом состоянии Windows/);
 });
+
+test('renderer trusts the backend live state after apply or rollback', () => {
+  assert.match(uiSource, /const liveStates = await API\.getTweakStates\(\)/);
+  assert.match(uiSource, /if \(state\.enabled\[id\]\) toast\('Параметр активен'/);
+});
