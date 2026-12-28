@@ -425,7 +425,7 @@ async function readTweakExpectedState(id) {
   const command = '$v = ' + tweak.check + "; if ($null -eq $v) { Write-Output '__NULL__' } else { Write-Output ([string]$v) }";
   const result = await runPS(command, 15000);
   if (!result.ok) return { ok: false, enabled: false, output: result.output };
-  const actual = result.output.trim().split(/\\r?\\n/).pop();
+  const actual = result.output.trim().split(/\r?\n/).pop();
   return { ok: true, enabled: actual === String(tweak.expectOn), actual };
 }
 
