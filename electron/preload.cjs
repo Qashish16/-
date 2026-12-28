@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('optimizerAPI', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   openFolder: (dir) => ipcRenderer.invoke('backup:openFolder', dir),
+  checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+  installUpdate: () => ipcRenderer.invoke('updates:install'),
+  onUpdateProgress: (cb) => ipcRenderer.on('updates:progress', (_e, data) => cb(data)),
   onLog: (cb) => ipcRenderer.on('log', (_e, msg) => cb(msg)),
   onGames: (cb) => ipcRenderer.on('games:changed', (_e, games) => cb(games)),
 });
